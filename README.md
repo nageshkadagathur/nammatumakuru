@@ -3,7 +3,7 @@
 Local services, community and events for the people of Tumakuru city, in Kannada and English.
 A web app people open from a link and can add to their home screen.
 
-- `docs/`: the app (plain HTML, CSS and JavaScript, no build step). GitHub Pages serves this folder.
+- `docs/`: the app (plain HTML, CSS and JavaScript, no build step). Cloudflare Workers serves this folder (`wrangler.jsonc`), and each push to `main` goes live.
 - `docs/config.js`: database address, public key and the help WhatsApp number.
 - `docs/i18n.js`: every word shown in the app, in both languages.
 - `supabase/migrations/`: tables and access rules. `supabase/functions/account`: sign-up, password reset and account deletion.

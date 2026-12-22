@@ -1,0 +1,6 @@
+{
+  // Cloudflare serves the docs/ folder as it is. Every push to main goes live.
+  "name": "nammatumakuru",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./docs" }
+}
