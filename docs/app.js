@@ -1,0 +1,472 @@
+import { T, CATS, PRIVACY } from "./i18n.js";
+import { SUPABASE_URL, SUPABASE_KEY, SUPPORT_WHATSAPP } from "./config.js";
+
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = (s) => document.querySelector(s);
+let lang = localStorage.lang === "en" ? 0 : 1;
+let me = null, areas = [], region = null, regions = [];
+const t = (k) => T[k][lang];
+const loc = (o) => (lang ? o.name_kn : o.name_en);
+
+// Tagged template that escapes every value unless it is already markup.
+class Html { constructor(s) { this.s = s; } toString() { return this.s; } }
+const esc = (v) => v instanceof Html ? v.s : Array.isArray(v) ? v.map(esc).join("") : v == null || v === false ? "" :
+  String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const h = (s, ...v) => new Html(s.reduce((a, x, i) => a + esc(v[i - 1]) + x));
+
+const icon = (d) => h`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const NAV = [["home", "M3 11l9-7 9 7v9H3zM9 20v-6h6v6"], ["search", "M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4"],
+  ["community", "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.5-3.5 3.2-6 6.5-6s6 2.5 6.5 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14c2 .8 3.3 3 3.5 6"],
+  ["requests", "M12 4v16M4 12h16"], ["profile", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c.8-4 4-6.5 8-6.5s7.2 2.5 8 6.5"]];
+
+function toast(m) { $("#toast").textContent = m; clearTimeout(toast.t); toast.t = setTimeout(() => ($("#toast").textContent = ""), 3500); }
+const CODES = ["phone_taken", "too_many", "bad_login", "bad_password", "bad_place", "event_date", "no_member", "emptyPost", "badPhoto"];
+function say(e) {
+  const m = String(e?.message ?? e), code = CODES.find((c) => m.includes(c));
+  if (code) return t(code);
+  console.error(e);
+  return /fetch|network/i.test(m) ? t("xnet") : t("xfail");
+}
+async function q(p) { const { data, error } = await p; if (error) throw error; return data; }
+async function account(body) {
+  const { data, error } = await db.functions.invoke("account", { body });
+  if (error) { const j = await error.context?.json?.().catch(() => null); throw new Error(j?.error ?? error.message); }
+  return data;
+}
+
+// ---------- small pieces ----------
+const when = (d, o = { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) =>
+  new Intl.DateTimeFormat(lang ? "kn-IN" : "en-IN", { timeZone: "Asia/Kolkata", ...o }).format(new Date(d));
+const area = (id) => { const a = areas.find((x) => x.id === id); return a ? loc(a) : ""; };
+const areaOpts = (v) => areas.map((a) => h`<option value="${a.id}" ${a.id === v && h`selected`}>${loc(a)}</option>`);
+const catOpts = (v) => Object.entries(CATS).map(([k, c]) => h`<option value="${k}" ${k === v && h`selected`}>${c[lang]}</option>`);
+const stars = (n) => h`<span class="stars" role="img" aria-label="${n}/5">${"★".repeat(n)}${"☆".repeat(5 - n)}</span>`;
+const okR = (p) => p?.verified && h`<span class="badge">${t("verifiedR")}</span>`;
+const empty = (m, more) => h`<div class="empty"><p>${m}</p>${more}</div>`;
+const field = (label, input, hint) => h`<label>${label}${hint && h`<span class="hint">${hint}</span>`}${input}</label>`;
+const submit = (label) => h`<p class="err" role="alert"></p><button class="btn full">${label}</button>`;
+const act = (label, name, data = {}, cls = "btn alt sm") =>
+  h`<button type="button" class="${cls}" data-act="${name}" ${Object.entries(data).map(([k, v]) => h` data-${k}="${v}"`)}>${label}</button>`;
+const adminBtn = (label, kind, id, a, sure) => act(label, "admin", { kind, id, do: a, ...(sure && { sure: 1 }) });
+const canAsk = (k, id) => me && h`<a class="link" href="#/report/${k}/${id}">${t("report")}</a>`;
+const joinCard = () => h`<div class="empty"><p>${t("needJoin")}</p><div class="row"><a class="btn" href="#/join">${t("join")}</a><a class="btn alt" href="#/login">${t("login")}</a></div></div>`;
+
+async function photos(rows) {
+  const paths = [...new Set(rows.map((r) => r.photo_path).filter(Boolean))];
+  if (!paths.length) return {};
+  const { data } = await db.storage.from("photos").createSignedUrls(paths, 3600);
+  return Object.fromEntries((data ?? []).map((x) => [x.path, x.signedUrl]));
+}
+// Re-drawing the photo makes it small and drops hidden details such as GPS location.
+async function upload(file) {
+  let img;
+  try { img = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch { throw new Error("badPhoto"); }
+  const k = Math.min(1, 1280 / Math.max(img.width, img.height)), c = document.createElement("canvas");
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.8));
+  if (!blob) throw new Error("badPhoto");
+  const path = `${me.id}/${crypto.randomUUID()}.jpg`;
+  await q(db.storage.from("photos").upload(path, blob, { contentType: "image/jpeg" }));
+  return path;
+}
+const dropPhoto = (p) => p && db.storage.from("photos").remove([p]);
+
+const bizCard = (b, pic) => h`<a class="card biz" href="#/b/${b.id}">
+  ${pic[b.photo_path] ? h`<img class="tile" src="${pic[b.photo_path]}" alt="" loading="lazy">` : h`<span class="tile c-${b.category}">${icon(CATS[b.category][2])}</span>`}
+  <span class="grow"><b>${b.name}</b><br><span class="mute">${CATS[b.category][lang]} · ${area(b.area_id)}</span><br>
+  ${b.rating_count > 0 && h`<span class="mute">★ ${(b.rating_sum / b.rating_count).toFixed(1)} (${b.rating_count})</span> `}
+  ${b.verified && h`<span class="badge">${t("verifiedB")}</span>`}${b.status !== "approved" && h`<span class="badge grey">${t(b.status)}</span>`}</span></a>`;
+const eventCard = (e) => h`<a class="card" href="#/e/${e.id}"><span class="mute">${when(e.starts_at)}</span><h3>${e.title}</h3><span class="mute">${e.place}${e.going_count > 0 && h` · ${e.going_count} ${t("goingN")}`}</span></a>`;
+const reqCard = (r) => h`<a class="card" href="#/r/${r.id}"><span class="row"><span class="badge gold">${t(r.needed)}</span><span class="mute">${CATS[r.category]?.[lang]} · ${area(r.area_id)} · ${when(r.created_at)}</span>${r.closed && h`<span class="badge grey">${t("closed")}</span>`}</span><span class="body">${r.body}</span></a>`;
+
+const POST = "*, author:profiles!author_id(id,name,verified), business:businesses!business_id(id,name,verified)";
+function postCard(p, pic, liked) {
+  const biz = p.business, mine = me?.id === p.author_id, boosted = p.boosted_until && new Date(p.boosted_until) > new Date();
+  return h`<article class="card">
+    <div class="row between"><span class="grow"><a href="${biz ? `#/b/${biz.id}` : `#/u/${p.author_id}`}"><b>${biz ? biz.name : p.author?.name}</b></a> ${biz ? biz.verified && h`<span class="badge">${t("verifiedB")}</span>` : okR(p.author)}<br><span class="mute">${when(p.created_at)}</span></span>
+    ${boosted && h`<span class="badge gold">${t("boosted")}</span>`}${p.hidden && h`<span class="badge grey">${t("hiddenL")}</span>`}</div>
+    ${p.body && h`<p class="body">${p.body}</p>`}${pic[p.photo_path] && h`<img class="photo" src="${pic[p.photo_path]}" alt="" loading="lazy">`}
+    <div class="row"><button type="button" class="btn alt sm" data-act="like" data-id="${p.id}" aria-pressed="${liked.has(p.id)}"><span>${liked.has(p.id) ? "♥" : "♡"}</span> ${t("like")} <span>${p.like_count}</span></button>
+    <a class="btn alt sm" href="#/p/${p.id}">${t("comments")} ${p.comment_count}</a>
+    ${mine ? act(t("del"), "del", { table: "posts", id: p.id, photo: p.photo_path ?? "", sure: 1 }, "link red") : canAsk("post", p.id)}
+    ${me?.is_admin && [adminBtn(t(p.hidden ? "unhide" : "hide"), "post", p.id, "hide"), biz && adminBtn(t("boost"), "post", p.id, "boost", 1)]}</div></article>`;
+}
+async function postList(rows) {
+  const pic = await photos(rows);
+  const liked = new Set(me && rows.length ? (await q(db.from("post_likes").select("post_id").in("post_id", rows.map((r) => r.id)))).map((x) => x.post_id) : []);
+  return rows.map((p) => postCard(p, pic, liked));
+}
+const upcoming = (n) => q(db.from("events").select("*").eq("region_id", region.id).eq("hidden", false)
+  .gt("starts_at", new Date(Date.now() - 3 * 36e5).toISOString()).order("starts_at").limit(n));
+const myBiz = () => q(db.from("businesses").select("*").eq("owner_id", me.id).order("created_at"));
+
+// ---------- screens ----------
+const S = {
+  async home() {
+    const ev = await upcoming(6);
+    return h`<h1>${t("hi")}${me && h`, ${me.name}`}!</h1><p class="mute">${t("tag")}</p>
+      ${!me && h`<div class="note stack"><p>${t("visitor")}</p><div class="row"><a class="btn dark sm" href="#/join">${t("join")}</a><a class="btn alt sm" href="#/login">${t("login")}</a></div></div>`}
+      <form data-form="search" class="row" role="search"><input class="grow" name="q" type="search" placeholder="${t("searchPh")}" aria-label="${t("search")}"><button class="btn">${t("search")}</button></form>
+      <h2>${t("cats")}</h2><div class="cats">${Object.entries(CATS).map(([k, c]) => h`<a href="#/search?cat=${k}"><span class="tile c-${k}">${icon(c[2])}</span>${c[lang]}</a>`)}</div>
+      <div class="panel"><h2>${t("helpT")}</h2><p>${t("helpS")}</p><a class="btn" href="#/newrequest">${t("newReq")}</a></div>
+      <div class="row between"><h2>${t("events")}</h2><a class="link" href="#/newevent">${t("newEvent")}</a></div>
+      ${ev.length ? h`<div class="strip">${ev.map(eventCard)}</div>` : h`<p class="mute">${t("noEvents")}</p>`}
+      <h2>${t("emergency")}</h2><div class="nums">${["112", "108", "101", "100", "181", "1098"].map((n) => h`<a href="tel:${n}"><b>${n}</b>${t("e" + n)}</a>`)}</div>
+      <a class="link" href="#/privacy">${t("privacy")}</a>`;
+  },
+  async search(_, p) {
+    const cat = CATS[p.get("cat")] ? p.get("cat") : "", ar = p.get("area") ?? "", words = (p.get("q") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    let x = db.from("businesses").select("*").eq("region_id", region.id).eq("status", "approved");
+    if (cat) x = x.eq("category", cat);
+    if (/^\d+$/.test(ar)) x = x.eq("area_id", +ar);
+    // Words are matched here so that Kannada and English category and area names both work.
+    const rows = (await q(x.order("verified", { ascending: false }).order("name").limit(1000))).filter((b) => {
+      const a = areas.find((y) => y.id === b.area_id), hay = [b.name, b.keywords, b.about, b.address, ...CATS[b.category].slice(0, 2), a?.name_en, a?.name_kn].join(" ").toLowerCase();
+      return words.every((w) => hay.includes(w));
+    }).slice(0, 100);
+    const pic = await photos(rows), link = (c) => "#/search?" + new URLSearchParams({ cat: c, area: ar, q: p.get("q") ?? "" });
+    return h`<h1>${t("search")}</h1><form data-form="search" role="search"><input type="hidden" name="cat" value="${cat}">
+      <div class="row"><input class="grow" name="q" type="search" value="${p.get("q")}" placeholder="${t("searchPh")}" aria-label="${t("search")}"><button class="btn">${t("search")}</button></div>
+      <select name="area" data-auto aria-label="${t("area")}"><option value="">${t("allAreas")}</option>${areaOpts(+ar)}</select></form>
+      <div class="chips"><a href="${link("")}" ${!cat && h`aria-current="true"`}>${t("all")}</a>${Object.entries(CATS).map(([k, c]) => h`<a href="${link(k)}" ${k === cat && h`aria-current="true"`}>${c[lang]}</a>`)}</div>
+      ${rows.length ? h`<div class="stack">${rows.map((b) => bizCard(b, pic))}</div>` : empty(t("noBiz"), h`<a class="btn" href="#/newrequest">${t("newReq")}</a>`)}
+      <a class="btn alt" href="#/bizform">${t("addBiz")}</a>`;
+  },
+  async b([id]) {
+    const b = await q(db.from("businesses").select("*").eq("id", id).maybeSingle());
+    if (!b) return empty(t("gone"));
+    const [revs, posts] = await Promise.all([
+      q(db.from("reviews").select("*, author:profiles!author_id(id,name,verified)").eq("business_id", id).order("created_at", { ascending: false }).limit(50)),
+      q(db.from("posts").select(POST).eq("business_id", id).order("created_at", { ascending: false }).limit(10))]);
+    const pic = await photos([b]), own = me && b.owner_id === me.id, mine = revs.find((r) => r.author_id === me?.id);
+    const map = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(`${b.name}, ${b.address}, ${areas.find((a) => a.id === b.area_id)?.name_en ?? ""}, Tumakuru`);
+    return h`${pic[b.photo_path] && h`<img class="photo" src="${pic[b.photo_path]}" alt="${b.name}">`}
+      <div><h1>${b.name}</h1><p class="mute">${CATS[b.category][lang]} · ${area(b.area_id)}</p>${b.verified && h`<span class="badge">${t("verifiedB")}</span>`}</div>
+      ${b.status !== "approved" && h`<p class="note"><b>${t(b.status)}.</b> ${t("pendingT")}</p>`}
+      <div class="row"><a class="btn" href="tel:${b.phone}">${t("call")}</a>${b.whatsapp && h`<a class="btn alt" target="_blank" rel="noopener" href="https://wa.me/${b.phone.length === 10 ? "91" + b.phone : b.phone}">${t("whatsapp")}</a>`}
+      <a class="btn alt" target="_blank" rel="noopener" href="${map}">${t("dir")}</a>${act(t("share"), "share", { title: b.name }, "btn alt")}</div>
+      ${b.about && h`<p class="body">${b.about}</p>`}
+      ${b.hours && h`<p><b>${t("hours")}</b><br>${b.hours}</p>`}${b.address && h`<p><b>${t("address")}</b><br>${b.address}</p>`}
+      <div class="row">${(own || me?.is_admin) && h`<a class="btn alt sm" href="#/bizform/${b.id}">${t("editBiz")}</a>${act(t("del"), "del", { table: "businesses", id: b.id, sure: 1 }, "link red")}`}${!own && canAsk("business", b.id)}</div>
+      ${me?.is_admin && h`<div class="card"><h3>${t("admin")}</h3><div class="row">${b.status !== "approved" && adminBtn(t("approve"), "business", b.id, "approve")}${b.status !== "rejected" && adminBtn(t("reject"), "business", b.id, "reject", 1)}${adminBtn(t(b.verified ? "unverify" : "verify"), "business", b.id, "verify")}</div>
+        <form data-form="assign" data-id="${b.id}">${field(t("assign"), h`<input name="phone" inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10" required>`)}${submit(t("assignB"))}</form></div>`}
+      <h2>${t("reviews")}${b.rating_count > 0 && h` · ★ ${(b.rating_sum / b.rating_count).toFixed(1)} (${b.rating_count})`}</h2>
+      ${me && !own && !mine && b.status === "approved" && h`<form class="card" data-form="review" data-id="${b.id}">${field(t("stars"), h`<select name="stars">${[5, 4, 3, 2, 1].map((n) => h`<option value="${n}">${"★".repeat(n)}</option>`)}</select>`)}${field(t("writeRev"), h`<textarea name="body" maxlength="600"></textarea>`)}${submit(t("post"))}</form>`}
+      ${revs.length ? revs.map((r) => h`<div class="card"><div class="row between"><a href="#/u/${r.author_id}"><b>${r.author?.name}</b></a>${stars(r.stars)}</div>${okR(r.author)}${r.body && h`<p class="body">${r.body}</p>`}${r.author_id === me?.id ? act(t("del"), "delreview", { id: b.id, sure: 1 }, "link red") : canAsk("review", b.id)}</div>`) : h`<p class="mute">${t("noReviews")}</p>`}
+      ${await postList(posts)}`;
+  },
+  async bizform([id]) {
+    if (!me) return joinCard();
+    const b = id ? await q(db.from("businesses").select("*").eq("id", id).maybeSingle()) : {};
+    if (!b || (id && b.owner_id !== me.id && !me.is_admin)) return empty(t("gone"));
+    return h`<h1>${t(id ? "editBiz" : "addBiz")}</h1>${!me.is_admin && h`<p class="note">${t("pendingT")}</p>`}
+      <form data-form="biz" data-id="${id}" data-photo="${b.photo_path}">
+      ${me.is_admin && !id && h`<label class="tick"><input type="checkbox" name="other" checked> ${t("forSomeone")}</label>`}
+      ${field(t("bizName"), h`<input name="name" required minlength="2" maxlength="80" value="${b.name}">`)}
+      ${field(t("category"), h`<select name="category" required><option value="">${t("choose")}</option>${catOpts(b.category)}</select>`)}
+      ${field(t("keywords"), h`<input name="keywords" maxlength="120" placeholder="${t("keywordsPh")}" value="${b.keywords}">`)}
+      ${field(t("phoneB"), h`<input name="phone" type="tel" inputmode="numeric" required pattern="[0-9]{3,12}" maxlength="12" value="${b.phone}">`, t("phoneBH"))}
+      <label class="tick"><input type="checkbox" name="whatsapp" ${b.whatsapp && h`checked`}> ${t("waOn")}</label>
+      ${field(t("area"), h`<select name="area_id" required><option value="">${t("choose")}</option>${areaOpts(b.area_id)}</select>`)}
+      ${field(t("address"), h`<input name="address" maxlength="200" value="${b.address}">`)}
+      ${field(t("hours"), h`<input name="hours" maxlength="80" placeholder="${t("hoursPh")}" value="${b.hours}">`)}
+      ${field(t("about"), h`<textarea name="about" maxlength="600">${b.about}</textarea>`)}
+      ${field(t("photo"), h`<input name="photo" type="file" accept="image/*">`)}${submit(t("save"))}</form>`;
+  },
+  async community(_, p) {
+    const fol = p.get("tab") === "following" && me;
+    let x = db.from("posts").select(POST).eq("region_id", region.id).eq("hidden", false).order("created_at", { ascending: false }).limit(20);
+    if (fol) x = x.in("author_id", (await q(db.from("follows").select("followee_id").eq("follower_id", me.id).eq("accepted", true))).map((f) => f.followee_id));
+    const now = new Date().toISOString();
+    const [ev, rows, top] = await Promise.all([upcoming(10), q(p.get("before") ? x.lt("created_at", p.get("before")) : x),
+      fol || p.get("before") ? [] : q(db.from("posts").select(POST).eq("region_id", region.id).eq("hidden", false).gt("boosted_until", now).limit(3))]);
+    const list = [...top, ...rows.filter((r) => !top.some((y) => y.id === r.id))];
+    return h`<div class="row between"><h1>${t("community")}</h1><a class="btn sm" href="#/newpost">${t("newPost")}</a></div>
+      <div class="row between"><h2>${t("events")}</h2><a class="link" href="#/newevent">${t("newEvent")}</a></div>
+      ${ev.length ? h`<div class="strip">${ev.map(eventCard)}</div>` : h`<p class="mute">${t("noEvents")}</p>`}
+      ${me && h`<div class="chips"><a href="#/community" ${!fol && h`aria-current="true"`}>${t("everyone")}</a><a href="#/community?tab=following" ${fol && h`aria-current="true"`}>${t("following")}</a></div>`}
+      ${list.length ? await postList(list) : empty(t(fol ? "noFollowPosts" : "noPosts"))}
+      ${rows.length === 20 && h`<a class="btn alt" href="#/community?${new URLSearchParams({ ...(fol && { tab: "following" }), before: rows[19].created_at })}">${t("more")}</a>`}`;
+  },
+  async p([id]) {
+    const p = await q(db.from("posts").select(POST).eq("id", id).maybeSingle());
+    if (!p) return empty(t("gone"));
+    const cs = await q(db.from("comments").select("*, author:profiles!author_id(id,name,verified)").eq("post_id", id).order("created_at").limit(200));
+    return h`${await postList([p])}<h2>${t("comments")}</h2>
+      ${cs.map((c) => h`<div class="card"><div><a href="#/u/${c.author_id}"><b>${c.author?.name}</b></a> <span class="mute">${when(c.created_at)}</span> ${c.hidden && h`<span class="badge grey">${t("hiddenL")}</span>`}</div><p class="body">${c.body}</p>
+        <div class="row">${c.author_id === me?.id ? act(t("del"), "del", { table: "comments", id: c.id, sure: 1, stay: 1 }, "link red") : canAsk("comment", c.id)}${me?.is_admin && adminBtn(t(c.hidden ? "unhide" : "hide"), "comment", c.id, "hide")}</div></div>`)}
+      ${me ? h`<form data-form="comment" data-id="${id}">${field(t("addComment"), h`<textarea name="body" required maxlength="400"></textarea>`)}${submit(t("send"))}</form>` : joinCard()}`;
+  },
+  async newpost() {
+    if (!me) return joinCard();
+    const bs = (await myBiz()).filter((b) => b.status === "approved");
+    return h`<h1>${t("newPost")}</h1><form data-form="post">
+      ${bs.length > 0 && field(t("as"), h`<select name="business_id"><option value="">${me.name}</option>${bs.map((b) => h`<option value="${b.id}">${b.name}</option>`)}</select>`, t("audBiz"))}
+      <p class="note">${t(me.is_private ? "audPriv" : "audPub")}</p>
+      ${field(t("text"), h`<textarea name="body" maxlength="1000"></textarea>`)}${field(t("photo"), h`<input name="photo" type="file" accept="image/*">`)}${submit(t("post"))}</form>`;
+  },
+  async newevent() {
+    if (!me) return joinCard();
+    return h`<h1>${t("newEvent")}</h1><p class="note">${t("evPublic")}</p><form data-form="event">
+      ${field(t("evName"), h`<input name="title" required minlength="3" maxlength="100">`)}${field(t("evWhen"), h`<input name="starts_at" type="datetime-local" required>`)}
+      ${field(t("evPlace"), h`<input name="place" required minlength="2" maxlength="120">`)}${field(t("about"), h`<textarea name="about" maxlength="1000"></textarea>`)}${submit(t("newEvent"))}</form>`;
+  },
+  async e([id]) {
+    const e = await q(db.from("events").select("*, author:profiles!author_id(id,name,verified)").eq("id", id).maybeSingle());
+    if (!e) return empty(t("gone"));
+    const going = me && (await q(db.from("event_rsvps").select("event_id").eq("event_id", id).eq("author_id", me.id))).length > 0;
+    return h`<h1>${e.title}</h1>${e.hidden && h`<span class="badge grey">${t("hiddenL")}</span>`}<p><b>${when(e.starts_at, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })}</b><br>${e.place}</p>
+      <p>${t("by")} <a href="#/u/${e.author_id}">${e.author?.name}</a> ${okR(e.author)}</p>${e.about && h`<p class="body">${e.about}</p>`}<p>${e.going_count} ${t("goingN")}</p>
+      <div class="row">${act(t(going ? "goingY" : "going"), "going", { id, on: going ? 1 : "" }, "btn")}${act(t("share"), "share", { title: e.title }, "btn alt")}</div>
+      <div class="row">${e.author_id === me?.id ? act(t("del"), "del", { table: "events", id, sure: 1 }, "link red") : canAsk("event", id)}${me?.is_admin && adminBtn(t(e.hidden ? "unhide" : "hide"), "event", id, "hide")}</div>`;
+  },
+  async requests(_, p) {
+    if (!me) return h`<h1>${t("requests")}</h1><p>${t("helpS")}</p>${joinCard()}`;
+    const mine = p.get("tab") === "mine";
+    let x = db.from("requests").select("*").eq("hidden", false).order("created_at", { ascending: false }).limit(50);
+    x = mine ? x.eq("author_id", me.id) : x.eq("region_id", region.id).eq("closed", false).gt("created_at", new Date(Date.now() - 14 * 864e5).toISOString());
+    const rows = await q(x);
+    return h`<div class="row between"><h1>${t("requests")}</h1><a class="btn sm" href="#/newrequest">${t("newReq")}</a></div>
+      <div class="chips"><a href="#/requests" ${!mine && h`aria-current="true"`}>${t("open")}</a><a href="#/requests?tab=mine" ${mine && h`aria-current="true"`}>${t("mine")}</a></div>
+      ${rows.length ? rows.map(reqCard) : empty(t("noReq"))}`;
+  },
+  async newrequest() {
+    if (!me) return joinCard();
+    return h`<h1>${t("newReq")}</h1><p class="note">${t("reqIntro")}</p><form data-form="request">
+      ${field(t("reqText"), h`<textarea name="body" required minlength="5" maxlength="500" placeholder="${t("reqPh")}"></textarea>`)}
+      ${field(t("category"), h`<select name="category" required><option value="">${t("choose")}</option>${catOpts()}</select>`)}
+      ${field(t("area"), h`<select name="area_id">${areaOpts(me.area_id)}</select>`)}
+      <fieldset><legend>${t("when")}</legend><div class="opts">${["today", "tomorrow", "week"].map((w, i) => h`<label><input type="radio" name="needed" value="${w}" ${!i && h`checked`}><span>${t(w)}</span></label>`)}</div></fieldset>${submit(t("send"))}</form>`;
+  },
+  async r([id]) {
+    if (!me) return joinCard();
+    const r = await q(db.from("requests").select("*, author:profiles!author_id(id,name,verified)").eq("id", id).maybeSingle());
+    if (!r) return empty(t("gone"));
+    const own = r.author_id === me.id;
+    const [reps, bs] = await Promise.all([q(db.from("replies").select("*, business:businesses!business_id(*)").eq("request_id", id).order("created_at")), own ? [] : myBiz()]);
+    const ok = bs.filter((b) => b.status === "approved"), mineR = reps.length > 0;
+    return h`<h1>${t("requests")}</h1>${reqCard(r)}<p><a href="#/u/${r.author_id}">${r.author?.name}</a> ${okR(r.author)}</p>
+      <div class="row">${own ? [!r.closed && act(t("close"), "close", { id }), act(t("del"), "del", { table: "requests", id, sure: 1 }, "link red")] : canAsk("request", id)}${me.is_admin && adminBtn(t(r.hidden ? "unhide" : "hide"), "request", id, "hide")}</div>
+      ${(own || mineR) && h`<h2>${t("replies")}</h2>`}
+      ${reps.map((x) => h`<div class="card"><a href="#/b/${x.business_id}"><b>${x.business?.name}</b></a><p class="body">${x.body}</p>${own && x.business && h`<div class="row"><a class="btn sm" href="tel:${x.business.phone}">${t("call")}</a></div>`}</div>`)}
+      ${own && !mineR && h`<p class="mute">${t("noReplies")}</p>`}
+      ${!own && !r.closed && (ok.length ? h`<form data-form="reply" data-id="${id}"><p class="note">${t("replyH")}</p>${field(t("replyAs"), h`<select name="business_id">${ok.map((b) => h`<option value="${b.id}">${b.name}</option>`)}</select>`)}${field(t("reply"), h`<textarea name="body" required minlength="2" maxlength="400"></textarea>`)}${submit(t("send"))}</form>` : h`<div class="note stack"><p>${t("onlyBiz")}</p><a class="btn alt sm" href="#/bizform">${t("addBiz")}</a></div>`)}`;
+  },
+  async u([id]) {
+    const u = await q(db.from("profiles").select("*").eq("id", id).maybeSingle());
+    if (!u) return empty(t("gone"));
+    const self = me?.id === id;
+    const f = me && !self ? await q(db.from("follows").select("accepted").eq("follower_id", me.id).eq("followee_id", id).maybeSingle()) : null;
+    const [posts, bs] = await Promise.all([q(db.from("posts").select(POST).eq("author_id", id).is("business_id", null).eq("hidden", false).order("created_at", { ascending: false }).limit(30)),
+      q(db.from("businesses").select("*").eq("owner_id", id).eq("status", "approved"))]);
+    const locked = u.is_private && !self && !f?.accepted;
+    return h`<div><h1>${u.name}</h1><p class="mute">${area(u.area_id)} · ${t(u.is_private ? "priv" : "pub")}</p>${okR(u)}</div>${u.bio && h`<p class="body">${u.bio}</p>`}
+      ${!self && h`<div class="row">${act(t(!f ? "follow" : f.accepted ? "unfollow" : "requested"), "follow", { id, on: f ? 1 : "" }, f ? "btn alt" : "btn")}${canAsk("profile", id)}</div>`}
+      ${me?.is_admin && !u.is_admin && h`<div class="row">${adminBtn(t(u.verified ? "unverify" : "verify"), "profile", id, "verify")}${adminBtn(t(u.suspended ? "unsuspend" : "suspend"), "profile", id, "suspend", 1)}</div>`}
+      ${bs.map((b) => bizCard(b, {}))}${locked && !posts.length ? empty(t("locked")) : posts.length ? await postList(posts) : h`<p class="mute">${t("noPosts")}</p>`}`;
+  },
+  async profile() {
+    if (!me) return h`<h1>${t("profile")}</h1>${joinCard()}`;
+    const [bs, fs] = await Promise.all([myBiz(), q(db.from("follows").select("accepted, who:profiles!follower_id(id,name,verified)").eq("followee_id", me.id).order("created_at"))]);
+    const person = (f, b) => f.who && h`<div class="card"><a href="#/u/${f.who.id}"><b>${f.who.name}</b></a><div class="row">${b && act(t("accept"), "accept", { id: f.who.id }, "btn sm")}${act(t("remove"), "unfollower", { id: f.who.id }, "link red")}</div></div>`;
+    const wait = fs.filter((f) => !f.accepted), have = fs.filter((f) => f.accepted);
+    return h`<div class="row between"><div><h1>${me.name}</h1><p class="mute">${area(me.area_id)} · ${t(me.is_private ? "priv" : "pub")}</p>${okR(me)}</div><a class="btn alt sm" href="#/u/${me.id}">${t("viewProfile")}</a></div>
+      ${me.suspended && h`<p class="note">${t("suspended")}</p>`}${me.is_admin && h`<a class="btn dark" href="#/admin">${t("admin")}</a>`}
+      ${wait.length > 0 && h`<h2>${t("followReq")}</h2>${wait.map((f) => person(f, 1))}`}
+      <h2>${t("myBiz")}</h2>${bs.map((b) => bizCard(b, {}))}<a class="btn alt" href="#/bizform">${t("addBiz")}</a>
+      <h2>${t("settings")}</h2><form data-form="me">${field(t("name"), h`<input name="name" required minlength="2" maxlength="60" value="${me.name}">`)}
+      ${field(t("area"), h`<select name="area_id">${areaOpts(me.area_id)}</select>`)}${field(t("bio"), h`<textarea name="bio" maxlength="200">${me.bio}</textarea>`)}${privacyPick(me.is_private)}${submit(t("save"))}</form>
+      ${have.length > 0 && h`<details><summary><b>${t("followers")} (${have.length})</b></summary><div class="stack">${have.map((f) => person(f))}</div></details>`}
+      <details><summary><b>${t("changePass")}</b></summary><form data-form="pass">${field(t("newPass"), h`<input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="72">`, t("passwordH"))}${submit(t("save"))}</form></details>
+      <a class="link" href="#/privacy">${t("privacy")}</a>${helpLink()}${act(t("logout"), "logout", {}, "btn alt")}
+      <details><summary class="err">${t("delAcc")}</summary><form data-form="delacc"><p class="note">${t("delWarn")}</p>${field(t("password"), h`<input name="password" type="password" autocomplete="current-password" required>`)}<p class="err" role="alert"></p><button class="btn alt red">${t("delAcc")}</button></form></details>`;
+  },
+  async join() {
+    if (me) return S.profile();
+    return h`<h1>${t("joinT")}</h1><p class="mute">${t("tag")}</p><a class="link" href="#/login">${t("have")}</a><form data-form="join">
+      ${field(t("name"), h`<input name="name" autocomplete="name" required minlength="2" maxlength="60">`)}
+      ${field(t("mobile"), h`<input name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" required pattern="[6-9][0-9]{9}" maxlength="10">`, t("mobileH"))}
+      ${field(t("password"), h`<input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="72">`, t("passwordH"))}
+      ${field(t("pin"), h`<input name="pin" inputmode="numeric" autocomplete="postal-code" required pattern="[0-9]{6}" maxlength="6">`)}
+      <div id="outside" class="note stack" hidden><p>${t("outside")}</p>${act(t("waitB"), "waitlist")}</div>
+      ${field(t("area"), h`<select name="area_id" required><option value="">${t("choose")}</option>${areaOpts()}</select>`)}${privacyPick(true)}
+      <label class="tick"><input type="checkbox" name="consent" required><span>${t("consent")} <a href="#/privacy" target="_blank">${t("privacy")}</a></span></label>${submit(t("create"))}</form>`;
+  },
+  async login() {
+    if (me) return S.profile();
+    return h`<h1>${t("login")}</h1><form data-form="login">${field(t("mobile"), h`<input name="phone" type="tel" inputmode="numeric" autocomplete="username" required pattern="[6-9][0-9]{9}" maxlength="10">`)}
+      ${field(t("password"), h`<input name="password" type="password" autocomplete="current-password" required>`)}${submit(t("login"))}</form>
+      <p class="mute">${t("forgot")}</p>${helpLink()}<a class="btn alt" href="#/join">${t("join")}</a>`;
+  },
+  async privacy() { return h`<h1>${t("privacy")}</h1>${PRIVACY[lang].map(([a, b]) => h`<div><h2>${a}</h2><p>${b}</p></div>`)}${helpLink()}`; },
+  async report([kind, id]) {
+    if (!me) return joinCard();
+    return h`<h1>${t("report")}</h1><form data-form="report" data-kind="${kind}" data-id="${id}">${field(t("reportWhy"), h`<textarea name="reason" required minlength="2" maxlength="300"></textarea>`)}${submit(t("send"))}</form>`;
+  },
+  async admin(_, p) {
+    if (!me?.is_admin) return empty(t("gone"));
+    const find = (p.get("q") ?? "").toLowerCase();
+    const [pend, reps, mem, wait] = await Promise.all([q(db.from("businesses").select("*").eq("status", "pending").order("created_at")),
+      q(db.from("reports").select("*").eq("done", false).order("created_at")),
+      q(db.from("member_contacts").select("phone, pin, who:profiles!id(*)").order("consented_at", { ascending: false }).limit(1000)),
+      q(db.from("waitlist").select("*").order("created_at", { ascending: false }).limit(1000))]);
+    // A comment has no page of its own, so its report links to the post it is on.
+    const ids = reps.filter((r) => r.kind === "comment").map((r) => r.target_id);
+    const cs = ids.length ? await q(db.from("comments").select("id, post_id").in("id", ids)) : [];
+    const open = (r) => ({ post: "p", event: "e", business: "b", request: "r", profile: "u", review: "b" })[r.kind] ? `#/${{ post: "p", event: "e", business: "b", request: "r", profile: "u", review: "b" }[r.kind]}/${r.target_id}` : `#/p/${cs.find((c) => c.id === r.target_id)?.post_id}`;
+    const shown = mem.filter((m) => !find || m.phone.includes(find) || m.who.name.toLowerCase().includes(find));
+    return h`<h1>${t("admin")}</h1><a class="btn" href="#/bizform">${t("addBiz")}</a>
+      <h2>${t("adPending")} (${pend.length})</h2>${pend.length ? pend.map((b) => bizCard(b, {})) : h`<p class="mute">${t("nothing")}</p>`}
+      <h2>${t("adReports")} (${reps.length})</h2>${reps.length ? reps.map((r) => h`<div class="card"><span class="mute">${r.kind} · ${when(r.created_at)}</span><p class="body">${r.reason}</p><div class="row"><a class="btn alt sm" href="${open(r)}">${t("openIt")}</a>${adminBtn(t("done"), "report", r.id, "done")}</div></div>`) : h`<p class="mute">${t("nothing")}</p>`}
+      <h2>${t("adMembers")} (${mem.length})</h2><form data-form="findmember" class="row"><input class="grow" name="q" type="search" value="${find}" aria-label="${t("findMember")}" placeholder="${t("findMember")}"><button class="btn">${t("search")}</button></form>
+      ${shown.slice(0, 50).map((m) => h`<div class="card"><div><a href="#/u/${m.who.id}"><b>${m.who.name}</b></a> ${okR(m.who)}<br><span class="mute">${m.phone} · ${m.pin} · ${area(m.who.area_id)}</span></div>
+        <div class="row"><a class="btn alt sm" href="tel:${m.phone}">${t("call")}</a>${adminBtn(t(m.who.verified ? "unverify" : "verify"), "profile", m.who.id, "verify")}${!m.who.is_admin && act(t("resetPw"), "resetpw", { id: m.who.id, sure: 1 })}</div><p class="body" data-out></p></div>`)}
+      <h2>${t("adWait")} (${wait.length})</h2>${wait.slice(0, 50).map((w) => h`<p>${w.phone} · ${w.pin}</p>`)}`;
+  },
+};
+const privacyPick = (v) => h`<fieldset><legend>${t("whoSees")}</legend><div class="opts">
+  <label><input type="radio" name="is_private" value="1" ${v && h`checked`}><span><b>${t("priv")}</b>${t("privH")}</span></label>
+  <label><input type="radio" name="is_private" value="" ${!v && h`checked`}><span><b>${t("pub")}</b>${t("pubH")}</span></label></div></fieldset>`;
+const helpLink = () => SUPPORT_WHATSAPP && h`<a class="btn alt" target="_blank" rel="noopener" href="https://wa.me/${SUPPORT_WHATSAPP}">${t("help")}</a>`;
+
+// ---------- routing ----------
+const TAB = { search: "search", b: "search", bizform: "search", community: "community", p: "community", newpost: "community", newevent: "community", e: "community", u: "community", requests: "requests", r: "requests", newrequest: "requests", profile: "profile", join: "profile", login: "profile", admin: "profile" };
+let turn = 0;
+async function render(keep) {
+  const mine = ++turn, [path, qs] = location.hash.replace(/^#\/?/, "").split("?"), [name, ...args] = path.split("/");
+  const key = Object.hasOwn(S, name) ? name : "home", root = NAV.some((n) => n[0] === key);
+  document.documentElement.lang = lang ? "kn" : "en";
+  $("#top").innerHTML = h`${!root && h`<a class="back" href="#/${TAB[key] ?? "home"}" data-act="back" aria-label="${t("back")}">←</a>`}<a class="brand" href="#/home"><img src="icon.svg" width="36" height="36" alt=""><span><b>${t("app")}</b><small>${t("connect")}</small></span></a><button type="button" data-act="lang" lang="${lang ? "en" : "kn"}">${t("other")}</button>`;
+  $("#nav").innerHTML = h`${NAV.map(([n, d]) => h`<a href="#/${n}" ${(TAB[key] ?? key) === n && h`aria-current="page"`}>${icon(d)}${t(n)}</a>`)}`;
+  if (!keep) $("#main").innerHTML = '<div class="wait"></div><div class="wait"></div>';
+  let out;
+  try {
+    if (!region) await start();
+    out = await S[key](args, new URLSearchParams(qs));
+  } catch (e) { out = h`<div class="empty" role="alert"><p>${say(e)}</p>${act(t("retry"), "retry")}</div>`; }
+  if (mine !== turn) return;
+  $("#main").innerHTML = out;
+  if (!keep) { scrollTo(0, 0); $("#main").focus({ preventScroll: true }); }
+}
+const go = (to) => (location.hash === to ? render() : (location.hash = to));
+
+async function loadMe() {
+  const { data: { session } } = await db.auth.getSession();
+  me = session ? await q(db.from("profiles").select("*").eq("id", session.user.id).maybeSingle()) : null;
+  if (session && !me) await db.auth.signOut({ scope: "local" });
+}
+async function start() {
+  const rs = await q(db.from("regions").select("*").order("sort"));
+  await loadMe();
+  regions = rs;
+  const r = rs.find((x) => x.id === me?.region_id) ?? rs.find((x) => x.live);
+  areas = await q(db.from("areas").select("*").eq("region_id", r.id).order("sort"));
+  region = r;
+}
+
+// ---------- actions ----------
+const signIn = async (phone, password) => {
+  const { error } = await db.auth.signInWithPassword({ email: `${phone}@members.nammatumakuru.invalid`, password });
+  if (error) throw new Error(error.code === "invalid_credentials" ? "bad_login" : error.message);
+  region = null;
+};
+const A = {
+  async lang() { lang = lang ? 0 : 1; localStorage.lang = lang ? "kn" : "en"; await render(true); },
+  async back() { history.length > 1 ? history.back() : go("#/home"); },
+  async retry() { await render(); },
+  async logout() { await db.auth.signOut({ scope: "local" }); region = null; me = null; go("#/home"); },
+  async like(d, b) {
+    if (!me) return toast(t("needJoin"));
+    const on = b.getAttribute("aria-pressed") === "true", [mark, n] = b.querySelectorAll("span");
+    await q(on ? db.from("post_likes").delete().eq("post_id", d.id).eq("author_id", me.id) : db.from("post_likes").insert({ post_id: d.id }));
+    b.setAttribute("aria-pressed", !on); mark.textContent = on ? "♡" : "♥"; n.textContent = +n.textContent + (on ? -1 : 1);
+  },
+  async del(d) {
+    await q(db.from(d.table).delete().eq("id", d.id)); await dropPhoto(d.photo); toast(t("saved"));
+    // Leave a page whose subject was just deleted; otherwise refresh the list in place.
+    d.stay || !location.hash.includes(d.id) ? await render(true) : go({ posts: "#/community", events: "#/community", requests: "#/requests" }[d.table] ?? "#/profile");
+  },
+  async delreview(d) { await q(db.from("reviews").delete().eq("business_id", d.id).eq("author_id", me.id)); await render(true); },
+  async share(d) {
+    if (navigator.share) return navigator.share({ title: d.title, url: location.href }).catch(() => {});
+    await navigator.clipboard.writeText(location.href); toast(t("copied"));
+  },
+  async going(d) {
+    if (!me) return toast(t("needJoin"));
+    await q(d.on ? db.from("event_rsvps").delete().eq("event_id", d.id).eq("author_id", me.id) : db.from("event_rsvps").insert({ event_id: d.id })); await render(true);
+  },
+  async follow(d) {
+    if (!me) return toast(t("needJoin"));
+    await q(d.on ? db.from("follows").delete().eq("follower_id", me.id).eq("followee_id", d.id) : db.from("follows").insert({ followee_id: d.id })); await render(true);
+  },
+  async accept(d) { await q(db.from("follows").update({ accepted: true }).eq("follower_id", d.id).eq("followee_id", me.id)); await render(true); },
+  async unfollower(d) { await q(db.from("follows").delete().eq("follower_id", d.id).eq("followee_id", me.id)); await render(true); },
+  async close(d) { await q(db.from("requests").update({ closed: true }).eq("id", d.id)); await render(true); },
+  async admin(d) { await q(db.rpc("admin_act", { kind: d.kind, target: d.id, act: d.do })); toast(t("saved")); await render(true); },
+  async resetpw(d, b) { const { password } = await account({ action: "reset_password", member: d.id }); b.closest(".card").querySelector("[data-out]").textContent = `${t("newPwIs")} ${password}`; },
+  async waitlist(_, b) {
+    const f = b.closest("form"), phone = f.phone;
+    if (!phone.reportValidity()) return;
+    await account({ action: "waitlist", phone: phone.value, pin: f.pin.value }); $("#outside").textContent = t("waitOk");
+  },
+};
+const F = {
+  async search(v) { go("#/search?" + new URLSearchParams(v)); },
+  async findmember(v) { go("#/admin?" + new URLSearchParams(v)); },
+  async login(v) { await signIn(v.phone, v.password); go("#/home"); },
+  async join(v) {
+    await account({ action: "signup", ...v, area_id: +v.area_id, is_private: !!v.is_private, consent: v.consent === "on" });
+    await signIn(v.phone, v.password); toast(t("welcome")); go("#/home");
+  },
+  async me(v) { await q(db.from("profiles").update({ name: v.name, bio: v.bio, area_id: +v.area_id, is_private: !!v.is_private }).eq("id", me.id)); await loadMe(); toast(t("saved")); await render(true); },
+  async pass(v) { await q(db.auth.updateUser({ password: v.password })); toast(t("saved")); await render(true); },
+  async delacc(v) { await account({ action: "delete", password: v.password }); await db.auth.signOut({ scope: "local" }); region = null; me = null; toast(t("deleted")); go("#/home"); },
+  async biz(v, d) {
+    const row = { name: v.name, category: v.category, keywords: v.keywords, phone: v.phone, whatsapp: v.whatsapp === "on", area_id: +v.area_id, address: v.address, hours: v.hours, about: v.about };
+    if (v.photo?.size) row.photo_path = await upload(v.photo);
+    if (!d.id) row.owner_id = v.other ? null : me.id;
+    const b = await q((d.id ? db.from("businesses").update(row).eq("id", d.id) : db.from("businesses").insert(row)).select("id").single());
+    if (row.photo_path) await dropPhoto(d.photo);
+    toast(t("saved")); go(`#/b/${b.id}`);
+  },
+  async review(v, d) { await q(db.from("reviews").insert({ business_id: d.id, stars: +v.stars, body: v.body })); toast(t("posted")); await render(true); },
+  async assign(v, d) { await q(db.rpc("admin_act", { kind: "business", target: d.id, act: "assign", arg: v.phone })); toast(t("saved")); await render(true); },
+  async post(v) {
+    if (!v.body.trim() && !v.photo?.size) throw new Error("emptyPost");
+    const photo_path = v.photo?.size ? await upload(v.photo) : null;
+    try { await q(db.from("posts").insert({ body: v.body, business_id: v.business_id || null, photo_path })); } catch (e) { await dropPhoto(photo_path); throw e; }
+    toast(t("posted")); go("#/community");
+  },
+  // Times are typed and shown as India time, whatever the phone is set to.
+  async event(v) { const e = await q(db.from("events").insert({ title: v.title, place: v.place, about: v.about, starts_at: v.starts_at + ":00+05:30" }).select("id").single()); toast(t("posted")); go(`#/e/${e.id}`); },
+  async comment(v, d) { await q(db.from("comments").insert({ post_id: d.id, body: v.body })); await render(true); },
+  async request(v) { const r = await q(db.from("requests").insert({ ...v, area_id: +v.area_id }).select("id").single()); toast(t("posted")); go(`#/r/${r.id}`); },
+  async reply(v, d) { await q(db.from("replies").insert({ request_id: d.id, business_id: v.business_id, body: v.body })); toast(t("posted")); await render(true); },
+  async report(v, d) { await q(db.from("reports").insert({ kind: d.kind, target_id: d.id, reason: v.reason })); toast(t("reported")); history.back(); },
+};
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-act]");
+  if (!b || b.disabled) return;
+  e.preventDefault();
+  if (b.dataset.sure && !b.dataset.armed) {
+    const old = b.textContent; b.dataset.armed = 1; b.textContent = t("sure");
+    return setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = old; } }, 4000);
+  }
+  b.disabled = true;
+  try { await A[b.dataset.act](b.dataset, b); } catch (x) { toast(say(x)); } finally { b.disabled = false; }
+});
+document.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = e.target, b = f.querySelector("button:not([type=button])"), err = f.querySelector(".err");
+  if (err) err.textContent = "";
+  b.disabled = true;
+  try { await F[f.dataset.form](Object.fromEntries(new FormData(f)), f.dataset); }
+  catch (x) { err ? (err.textContent = say(x)) : toast(say(x)); } finally { b.disabled = false; }
+});
+document.addEventListener("change", (e) => { if (e.target.matches("[data-auto]")) e.target.form.requestSubmit(); });
+document.addEventListener("input", (e) => {
+  if (e.target.name === "pin" && $("#outside")) $("#outside").hidden = !(e.target.value.length === 6 && !regions.some((r) => r.live && new RegExp(r.pin_regex).test(e.target.value)));
+});
+addEventListener("hashchange", () => render());
+render();
