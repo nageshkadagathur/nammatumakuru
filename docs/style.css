@@ -36,7 +36,7 @@ a.card{text-decoration:none;color:inherit}a.card.biz{flex-direction:row;align-it
 .c-food{background:#FFE3C2}.c-vehicles{background:#D9E8FF}.c-home{background:#FFE9A8}.c-health{background:#FFD6D6}.c-farming{background:#D8F0D2}.c-services{background:#E6DDFB}.c-shops{background:#FBDDEE}.c-civic{background:#D5EEF2}
 .strip{display:flex;gap:12px;overflow-x:auto;padding:2px 0 6px;scroll-snap-type:x proximity}.strip>*{flex:0 0 240px;scroll-snap-align:start}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:3px 0 6px}.chips a{flex:none;min-height:44px;padding:0 16px;border-radius:22px;border:1.5px solid var(--line);display:grid;place-items:center;text-decoration:none;color:var(--ink);font-size:14px}.chips a[aria-current]{background:var(--teal);color:#fff;border-color:var(--teal)}
-.badge{display:inline-flex;align-items:center;font-size:12px;font-weight:600;border-radius:8px;padding:2px 8px;background:#DDF2E6;color:var(--green)}.badge.gold{background:#FFE9A8;color:#5C3D00}.badge.grey{background:#E6EDEF;color:var(--mute)}
+.badge{align-self:flex-start;display:inline-flex;align-items:center;font-size:12px;font-weight:600;border-radius:8px;padding:2px 8px;background:#DDF2E6;color:var(--green)}.badge.gold{background:#FFE9A8;color:#5C3D00}.badge.grey{background:#E6EDEF;color:var(--mute)}
 .photo{width:100%;max-height:420px;object-fit:cover;border-radius:12px;background:var(--soft)}
 .stars{color:#8A5B00;letter-spacing:1px}
 form{display:flex;flex-direction:column;gap:14px}form.row{flex-direction:row;flex-wrap:nowrap;gap:10px}
@@ -53,4 +53,5 @@ label.tick{flex-direction:row;align-items:flex-start;gap:10px;font-weight:400;mi
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:12px 18px;max-width:min(480px,90vw);width:max-content;z-index:9;pointer-events:none}#toast:empty{display:none}
 .wait{height:120px;border-radius:16px;background:var(--soft)}
 @media (max-width:340px){.cats{grid-template-columns:repeat(3,1fr)}}
-label.city{flex-direction:row;align-items:center;gap:10px;font-size:14px;color:var(--mute)}label.city select{width:auto;min-height:44px;padding:6px 12px;font-weight:600;color:var(--teal)}
+.toggle{display:flex;gap:4px;background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:4px}.toggle button{flex:1;min-height:44px;border:0;border-radius:10px;background:none;font-weight:600;color:var(--mute);cursor:pointer}.toggle button[aria-pressed=true]{background:var(--teal);color:#fff}
+.stack.tight{gap:6px}.row.two>*{flex:1 1 140px}.c-cabs{background:#FFF0B8}.c-trucks{background:#D3E9E4}details>form,details>.stack{margin-top:12px}summary{min-height:44px;padding:10px 0;cursor:pointer}form details{display:block}form details label{margin-top:12px}

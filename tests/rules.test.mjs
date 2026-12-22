@@ -118,6 +118,43 @@ test("each city keeps its own members and content", async () => {
     await ok(ann.c.from("requests").insert({ area_id: tmk, category: "home", needed: "today", body: "Need help" }));
   } finally { sql("update regions set live = true where id = 'bengaluru'"); }
 });
+test("residents post, visitors take part, two-city members do both", async () => {
+  const dee = await member("Dee"), blr = +sql("select id from areas where region_id = 'bengaluru' and listings limit 1");
+  const post = (c) => c.from("posts").insert({ body: "Hello Bengaluru", region_id: "bengaluru" }).select();
+  assert.equal(sql(`select verified from profiles where id='${dee.id}'`), "t");
+  assert.equal((await ok(post(dee.c)))[0].by_visitor, true);
+  await denied(dee.c.from("posts").insert({ body: "x", region_id: "bengaluru", by_visitor: false }).select());
+  await denied(dee.c.from("posts").insert({ body: "x", region_id: "gubbi" }).select());
+  assert.equal((await dee.c.from("events").insert({ title: "Meet up", place: "Park", region_id: "bengaluru", starts_at: new Date(Date.now() + 864e5) })).error.message, "visitor_only");
+  await denied(dee.c.rpc("add_city", { p_pin: "560001", p_area: dee.area, living: false }));
+  await denied(anon.rpc("add_city", { p_pin: "560001", p_area: blr, living: false }));
+  await denied(dee.c.from("profiles").update({ hometown_region_id: "bengaluru" }).eq("id", dee.id).select());
+  await ok(dee.c.rpc("add_city", { p_pin: "560038", p_area: blr, living: true }));
+  assert.equal(sql(`select region_id || ' ' || hometown_region_id from profiles where id='${dee.id}'`), "bengaluru tumakuru-city");
+  const [p] = await ok(post(dee.c));
+  assert.equal(p.by_visitor, false);
+  await ok(dee.c.from("posts").insert({ body: "Hello Tumakuru", region_id: "tumakuru-city" }));
+  await ok(cat.c.from("comments").insert({ post_id: p.id, body: "Hi from Tumakuru" }));
+  await ok(dee.c.rpc("remove_hometown"));
+  assert.equal((await ok(dee.c.from("posts").insert({ body: "Again", region_id: "tumakuru-city" }).select()))[0].by_visitor, true);
+});
+test("trips reach only drivers of that kind and city", async () => {
+  const eve = await member("Eve"), cab = await member("Cab"), truck = await member("Truck");
+  const [c] = await ok(cab.c.from("businesses").insert(biz(cab, { category: "cabs" })).select()), [k] = await ok(truck.c.from("businesses").insert(biz(truck, { category: "trucks" })).select());
+  const trip = { area_id: eve.area, category: "cabs", trip_from: "Bus stand", trip_to: "Airport", trip_at: new Date(Date.now() + 36e5), body: "2 people" };
+  await denied(eve.c.from("requests").insert({ ...trip, trip_to: null }).select());
+  await denied(eve.c.from("requests").insert({ ...trip, trip_at: "2020-01-01" }).select());
+  const [r] = await ok(eve.c.from("requests").insert(trip).select());
+  const sees = async (m) => (await ok(m.c.from("requests").select("id").eq("id", r.id))).length;
+  assert.equal(await sees(cab), 0);
+  for (const b of [c, k]) await ok(adm.c.rpc("admin_act", { kind: "business", target: b.id, act: "approve" }));
+  assert.deepEqual([await sees(eve), await sees(cab), await sees(truck), await sees(bob)], [1, 1, 0, 0]);
+  await denied(truck.c.from("replies").insert({ request_id: r.id, business_id: k.id, body: "Me" }).select());
+  const [a] = await ok(cab.c.from("replies").insert({ request_id: r.id, business_id: c.id, body: "Rs 900" }).select());
+  await denied(cab.c.from("requests").update({ chosen_reply: a.id }).eq("id", r.id).select());
+  await ok(eve.c.from("requests").update({ chosen_reply: a.id, closed: true }).eq("id", r.id));
+  assert.equal((await ok(cab.c.from("requests").select("chosen_reply").eq("id", r.id)))[0].chosen_reply, a.id);
+});
 test("events, likes, comments and counters", async () => {
   await denied(bob.c.from("events").insert({ title: "Old", place: "Here", starts_at: "2020-01-01" }).select());
   const [e] = await ok(bob.c.from("events").insert({ title: "Lake walk", place: "Amanikere", starts_at: new Date(Date.now() + 864e5) }).select());

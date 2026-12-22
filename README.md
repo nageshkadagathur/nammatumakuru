@@ -11,6 +11,13 @@ A web app people open from a link and can add to their home screen.
 - `supabase/migrations/`: tables and access rules. `supabase/functions/account`: sign-up, password reset and account deletion.
 - `tests/`: checks for the access rules.
 
+## Who is who
+
+A member is a resident of the city whose PIN code they joined with, and a visitor in the other city. Someone with a hometown in one city
+who lives in the other is a resident of both. The badge rests on the PIN code the member typed; no address proof is checked.
+Visitors can post, but their posts sit in the city's Visitors tab. Only residents create events.
+Cab and goods vehicle trips are booking requests that only approved drivers of that kind in that city can see. Fares are agreed outside the app.
+
 ## Common jobs
 
 **Make someone an admin** (after they have joined), in the Supabase SQL editor:
