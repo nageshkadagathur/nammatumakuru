@@ -53,3 +53,4 @@ label.tick{flex-direction:row;align-items:flex-start;gap:10px;font-weight:400;mi
 #toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:12px;padding:12px 18px;max-width:min(480px,90vw);width:max-content;z-index:9;pointer-events:none}#toast:empty{display:none}
 .wait{height:120px;border-radius:16px;background:var(--soft)}
 @media (max-width:340px){.cats{grid-template-columns:repeat(3,1fr)}}
+label.city{flex-direction:row;align-items:center;gap:10px;font-size:14px;color:var(--mute)}label.city select{width:auto;min-height:44px;padding:6px 12px;font-weight:600;color:var(--teal)}

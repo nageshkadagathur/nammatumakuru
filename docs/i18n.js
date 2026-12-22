@@ -1,16 +1,16 @@
 // Every visible string: [English, Kannada].
 export const T = {
-  app:["Namma Tumakuru","ನಮ್ಮ ತುಮಕೂರು"],connect:["Connect","ಕನೆಕ್ಟ್"],other:["ಕನ್ನಡ","English"],back:["Back","ಹಿಂದೆ"],
-  tag:["Local services, community and events for the people of Tumakuru city.","ತುಮಕೂರು ನಗರದ ಜನರಿಗಾಗಿ ಸ್ಥಳೀಯ ಸೇವೆಗಳು, ಸಮುದಾಯ ಮತ್ತು ಕಾರ್ಯಕ್ರಮಗಳು."],
+  connect:["Connect","ಕನೆಕ್ಟ್"],other:["ಕನ್ನಡ","English"],back:["Back","ಹಿಂದೆ"],
+  tag:["Local services, community and events in your city.","ನಿಮ್ಮ ನಗರದ ಸ್ಥಳೀಯ ಸೇವೆಗಳು, ಸಮುದಾಯ ಮತ್ತು ಕಾರ್ಯಕ್ರಮಗಳು."],city:["City","ನಗರ"],pinFirst:["Enter your PIN code first","ಮೊದಲು ಪಿನ್ ಕೋಡ್ ನಮೂದಿಸಿ"],
   home:["Home","ಮುಖಪುಟ"],search:["Search","ಹುಡುಕಿ"],community:["Community","ಸಮುದಾಯ"],requests:["Requests","ವಿನಂತಿ"],profile:["Profile","ಪ್ರೊಫೈಲ್"],
-  join:["Join","ಸೇರಿಕೊಳ್ಳಿ"],joinT:["Join Namma Tumakuru","ನಮ್ಮ ತುಮಕೂರು ಸೇರಿಕೊಳ್ಳಿ"],login:["Sign in","ಸೈನ್ ಇನ್"],logout:["Sign out","ಸೈನ್ ಔಟ್"],
+  join:["Join","ಸೇರಿಕೊಳ್ಳಿ"],joinT:["Join your city","ನಿಮ್ಮ ನಗರಕ್ಕೆ ಸೇರಿಕೊಳ್ಳಿ"],login:["Sign in","ಸೈನ್ ಇನ್"],logout:["Sign out","ಸೈನ್ ಔಟ್"],
   have:["Already a member? Sign in","ಈಗಾಗಲೇ ಸದಸ್ಯರೇ? ಸೈನ್ ಇನ್ ಮಾಡಿ"],visitor:["You are browsing as a visitor. Join to post, review and send requests.","ನೀವು ಸಂದರ್ಶಕರಾಗಿ ನೋಡುತ್ತಿದ್ದೀರಿ. ಪೋಸ್ಟ್, ವಿಮರ್ಶೆ ಮತ್ತು ವಿನಂತಿಗೆ ಸೇರಿಕೊಳ್ಳಿ."],
   needJoin:["Join or sign in to do this.","ಇದಕ್ಕಾಗಿ ಸೇರಿಕೊಳ್ಳಿ ಅಥವಾ ಸೈನ್ ಇನ್ ಮಾಡಿ."],
   name:["Your name","ನಿಮ್ಮ ಹೆಸರು"],mobile:["Mobile number","ಮೊಬೈಲ್ ಸಂಖ್ಯೆ"],mobileH:["10 digits. Other members cannot see it.","10 ಅಂಕಿಗಳು. ಇತರ ಸದಸ್ಯರಿಗೆ ಕಾಣುವುದಿಲ್ಲ."],
   password:["Password","ಪಾಸ್‌ವರ್ಡ್"],passwordH:["At least 8 characters","ಕನಿಷ್ಠ 8 ಅಕ್ಷರಗಳು"],pin:["PIN code of your home","ನಿಮ್ಮ ಮನೆಯ ಪಿನ್ ಕೋಡ್"],area:["Area","ಪ್ರದೇಶ"],choose:["Choose","ಆಯ್ಕೆಮಾಡಿ"],
   whoSees:["Who can see your personal posts?","ನಿಮ್ಮ ವೈಯಕ್ತಿಕ ಪೋಸ್ಟ್‌ಗಳನ್ನು ಯಾರು ನೋಡಬಹುದು?"],priv:["Private","ಖಾಸಗಿ"],privH:["Only followers you accept","ನೀವು ಒಪ್ಪಿದ ಫಾಲೋವರ್ಸ್ ಮಾತ್ರ"],pub:["Public","ಸಾರ್ವಜನಿಕ"],pubH:["Everyone","ಎಲ್ಲರೂ"],
   consent:["I am 18 or older and I agree to the","ನನಗೆ 18 ವರ್ಷ ತುಂಬಿದೆ ಮತ್ತು ನಾನು ಒಪ್ಪುತ್ತೇನೆ:"],privacy:["Privacy and rules","ಗೌಪ್ಯತೆ ಮತ್ತು ನಿಯಮಗಳು"],create:["Create my account","ನನ್ನ ಖಾತೆ ರಚಿಸಿ"],
-  welcome:["Welcome! Your account is ready.","ಸ್ವಾಗತ! ನಿಮ್ಮ ಖಾತೆ ಸಿದ್ಧವಾಗಿದೆ."],outside:["We are open only in Tumakuru city for now. We will add taluks next.","ಸದ್ಯ ತುಮಕೂರು ನಗರದಲ್ಲಿ ಮಾತ್ರ ಇದ್ದೇವೆ. ತಾಲೂಕುಗಳನ್ನು ಮುಂದೆ ಸೇರಿಸುತ್ತೇವೆ."],
+  welcome:["Welcome! Your account is ready.","ಸ್ವಾಗತ! ನಿಮ್ಮ ಖಾತೆ ಸಿದ್ಧವಾಗಿದೆ."],outside:["We will add more places soon. For now we are open only in:","ಇನ್ನಷ್ಟು ಊರುಗಳನ್ನು ಶೀಘ್ರದಲ್ಲೇ ಸೇರಿಸುತ್ತೇವೆ. ಸದ್ಯ ಇಲ್ಲಿ ಮಾತ್ರ ಇದ್ದೇವೆ:"],
   waitB:["Save my number for when you open here","ನಮ್ಮೂರಿಗೆ ಬಂದಾಗ ತಿಳಿಸಲು ನನ್ನ ಸಂಖ್ಯೆ ಉಳಿಸಿ"],waitOk:["Saved. We will use it only to tell you when we open in your area.","ಉಳಿಸಲಾಗಿದೆ. ನಿಮ್ಮ ಪ್ರದೇಶಕ್ಕೆ ಬಂದಾಗ ತಿಳಿಸಲು ಮಾತ್ರ ಬಳಸುತ್ತೇವೆ."],
   forgot:["Forgot your password? Ask the person who invited you, or message us.","ಪಾಸ್‌ವರ್ಡ್ ಮರೆತಿರಾ? ನಿಮ್ಮನ್ನು ಆಹ್ವಾನಿಸಿದವರನ್ನು ಕೇಳಿ ಅಥವಾ ನಮಗೆ ಸಂದೇಶ ಕಳುಹಿಸಿ."],help:["Help on WhatsApp","ವಾಟ್ಸಾಪ್ ಸಹಾಯ"],
   hi:["Namaskara","ನಮಸ್ಕಾರ"],searchPh:["Plumber, darshini, doctor…","ಪ್ಲಂಬರ್, ದರ್ಶಿನಿ, ವೈದ್ಯರು…"],cats:["Categories","ವಿಭಾಗಗಳು"],all:["All","ಎಲ್ಲಾ"],allAreas:["All areas","ಎಲ್ಲಾ ಪ್ರದೇಶಗಳು"],
@@ -36,7 +36,7 @@ export const T = {
   gone:["This is not available.","ಇದು ಲಭ್ಯವಿಲ್ಲ."],retry:["Try again","ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ"],
   xnet:["Could not connect. Check your internet and try again.","ಸಂಪರ್ಕ ಆಗಲಿಲ್ಲ. ಇಂಟರ್ನೆಟ್ ನೋಡಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."],xfail:["That did not work. Please try again.","ಆಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."],
   phone_taken:["This number already has an account. Sign in instead.","ಈ ಸಂಖ್ಯೆಗೆ ಈಗಾಗಲೇ ಖಾತೆ ಇದೆ. ಸೈನ್ ಇನ್ ಮಾಡಿ."],too_many:["Too many tries. Please wait an hour.","ತುಂಬಾ ಬಾರಿ ಪ್ರಯತ್ನಿಸಿದ್ದೀರಿ. ಒಂದು ಗಂಟೆ ಕಾಯಿರಿ."],bad_login:["Wrong number or password.","ಸಂಖ್ಯೆ ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ತಪ್ಪಾಗಿದೆ."],bad_password:["Wrong password.","ಪಾಸ್‌ವರ್ಡ್ ತಪ್ಪಾಗಿದೆ."],bad_place:["This PIN is outside the area we serve.","ಈ ಪಿನ್ ನಮ್ಮ ಸೇವಾ ಪ್ರದೇಶದ ಹೊರಗಿದೆ."],event_date:["Choose a future date within a year.","ಒಂದು ವರ್ಷದೊಳಗಿನ ಮುಂದಿನ ದಿನಾಂಕ ಆಯ್ಕೆಮಾಡಿ."],no_member:["No member has this number.","ಈ ಸಂಖ್ಯೆಯ ಸದಸ್ಯರಿಲ್ಲ."],emptyPost:["Write something or add a photo.","ಏನಾದರೂ ಬರೆಯಿರಿ ಅಥವಾ ಫೋಟೋ ಸೇರಿಸಿ."],badPhoto:["This photo could not be read. Try another one.","ಈ ಫೋಟೋ ತೆರೆಯಲಿಲ್ಲ. ಬೇರೊಂದು ಪ್ರಯತ್ನಿಸಿ."],
-  admin:["Admin","ಅಡ್ಮಿನ್"],adPending:["Businesses to approve","ಅನುಮೋದಿಸಬೇಕಾದ ವ್ಯಾಪಾರಗಳು"],adReports:["Reports","ದೂರುಗಳು"],adMembers:["Members","ಸದಸ್ಯರು"],adWait:["Waiting outside the city","ನಗರದ ಹೊರಗೆ ಕಾಯುತ್ತಿರುವವರು"],nothing:["Nothing here.","ಏನೂ ಇಲ್ಲ."],
+  admin:["Admin","ಅಡ್ಮಿನ್"],adPending:["Businesses to approve","ಅನುಮೋದಿಸಬೇಕಾದ ವ್ಯಾಪಾರಗಳು"],adReports:["Reports","ದೂರುಗಳು"],adMembers:["Members","ಸದಸ್ಯರು"],adWait:["Waiting in other places","ಬೇರೆ ಊರುಗಳಲ್ಲಿ ಕಾಯುತ್ತಿರುವವರು"],nothing:["Nothing here.","ಏನೂ ಇಲ್ಲ."],
   approve:["Approve","ಅನುಮೋದಿಸಿ"],reject:["Reject","ತಿರಸ್ಕರಿಸಿ"],verify:["Verify","ಪರಿಶೀಲಿಸಿ"],unverify:["Remove verified","ಪರಿಶೀಲನೆ ತೆಗೆದುಹಾಕಿ"],suspend:["Suspend","ತಡೆಹಿಡಿಯಿರಿ"],unsuspend:["Restore","ಮರುಸ್ಥಾಪಿಸಿ"],resetPw:["Reset password","ಪಾಸ್‌ವರ್ಡ್ ಮರುಹೊಂದಿಸಿ"],newPwIs:["New password to give them:","ಅವರಿಗೆ ಕೊಡಬೇಕಾದ ಹೊಸ ಪಾಸ್‌ವರ್ಡ್:"],hide:["Hide","ಮರೆಮಾಡಿ"],unhide:["Show","ತೋರಿಸಿ"],hiddenL:["Hidden","ಮರೆಮಾಡಲಾಗಿದೆ"],boost:["Boost 3 days","3 ದಿನ ಬೂಸ್ಟ್"],done:["Done","ಮುಗಿಯಿತು"],openIt:["Open","ತೆರೆಯಿರಿ"],assign:["Hand over to a member (their mobile number)","ಸದಸ್ಯರಿಗೆ ಹಸ್ತಾಂತರಿಸಿ (ಅವರ ಮೊಬೈಲ್ ಸಂಖ್ಯೆ)"],assignB:["Hand over","ಹಸ್ತಾಂತರಿಸಿ"],findMember:["Find by name or number","ಹೆಸರು ಅಥವಾ ಸಂಖ್ಯೆಯಿಂದ ಹುಡುಕಿ"],
 };
 export const CATS = {

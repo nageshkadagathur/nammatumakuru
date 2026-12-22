@@ -38,7 +38,14 @@ async function account(body) {
 const when = (d, o = { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) =>
   new Intl.DateTimeFormat(lang ? "kn-IN" : "en-IN", { timeZone: "Asia/Kolkata", ...o }).format(new Date(d));
 const area = (id) => { const a = areas.find((x) => x.id === id); return a ? loc(a) : ""; };
-const areaOpts = (v) => areas.map((a) => h`<option value="${a.id}" ${a.id === v && h`selected`}>${loc(a)}</option>`);
+const place = (x) => { const r = regions.find((y) => y.id === x.region_id); return [area(x.area_id), r && loc(r)].filter(Boolean).join(", "); };
+const cities = () => regions.filter((r) => r.live);
+// Businesses can be listed only in areas marked for listings; residents can pick any area.
+const areaOpts = (v, city, biz) => areas.filter((a) => a.region_id === city && (!biz || a.listings || a.id === v)).map((a) => h`<option value="${a.id}" ${a.id === v && h`selected`}>${loc(a)}</option>`);
+// Areas of every open city, with the city being viewed first.
+const allAreaOpts = (v, biz) => [region, ...cities().filter((r) => r.id !== region.id)].map((r) => h`<optgroup label="${loc(r)}">${areaOpts(v, r.id, biz)}</optgroup>`);
+const cityOpts = () => cities().map((r) => h`<option value="${r.id}" ${r.id === region.id && h`selected`}>${loc(r)}</option>`);
+const cityPick = () => cities().length > 1 && h`<label class="city">${t("city")}<select data-city>${cityOpts()}</select></label>`;
 const catOpts = (v) => Object.entries(CATS).map(([k, c]) => h`<option value="${k}" ${k === v && h`selected`}>${c[lang]}</option>`);
 const stars = (n) => h`<span class="stars" role="img" aria-label="${n}/5">${"★".repeat(n)}${"☆".repeat(5 - n)}</span>`;
 const okR = (p) => p?.verified && h`<span class="badge">${t("verifiedR")}</span>`;
@@ -105,7 +112,7 @@ const myBiz = () => q(db.from("businesses").select("*").eq("owner_id", me.id).or
 const S = {
   async home() {
     const ev = await upcoming(6);
-    return h`<h1>${t("hi")}${me && h`, ${me.name}`}!</h1><p class="mute">${t("tag")}</p>
+    return h`${cityPick()}<h1>${t("hi")}${me && h`, ${me.name}`}!</h1><p class="mute">${t("tag")}</p>
       ${!me && h`<div class="note stack"><p>${t("visitor")}</p><div class="row"><a class="btn dark sm" href="#/join">${t("join")}</a><a class="btn alt sm" href="#/login">${t("login")}</a></div></div>`}
       <form data-form="search" class="row" role="search"><input class="grow" name="q" type="search" placeholder="${t("searchPh")}" aria-label="${t("search")}"><button class="btn">${t("search")}</button></form>
       <h2>${t("cats")}</h2><div class="cats">${Object.entries(CATS).map(([k, c]) => h`<a href="#/search?cat=${k}"><span class="tile c-${k}">${icon(c[2])}</span>${c[lang]}</a>`)}</div>
@@ -126,9 +133,9 @@ const S = {
       return words.every((w) => hay.includes(w));
     }).slice(0, 100);
     const pic = await photos(rows), link = (c) => "#/search?" + new URLSearchParams({ cat: c, area: ar, q: p.get("q") ?? "" });
-    return h`<h1>${t("search")}</h1><form data-form="search" role="search"><input type="hidden" name="cat" value="${cat}">
+    return h`${cityPick()}<h1>${t("search")}</h1><form data-form="search" role="search"><input type="hidden" name="cat" value="${cat}">
       <div class="row"><input class="grow" name="q" type="search" value="${p.get("q")}" placeholder="${t("searchPh")}" aria-label="${t("search")}"><button class="btn">${t("search")}</button></div>
-      <select name="area" data-auto aria-label="${t("area")}"><option value="">${t("allAreas")}</option>${areaOpts(+ar)}</select></form>
+      <select name="area" data-auto aria-label="${t("area")}"><option value="">${t("allAreas")}</option>${areaOpts(+ar, region.id, true)}</select></form>
       <div class="chips"><a href="${link("")}" ${!cat && h`aria-current="true"`}>${t("all")}</a>${Object.entries(CATS).map(([k, c]) => h`<a href="${link(k)}" ${k === cat && h`aria-current="true"`}>${c[lang]}</a>`)}</div>
       ${rows.length ? h`<div class="stack">${rows.map((b) => bizCard(b, pic))}</div>` : empty(t("noBiz"), h`<a class="btn" href="#/newrequest">${t("newReq")}</a>`)}
       <a class="btn alt" href="#/bizform">${t("addBiz")}</a>`;
@@ -140,9 +147,9 @@ const S = {
       q(db.from("reviews").select("*, author:profiles!author_id(id,name,verified)").eq("business_id", id).order("created_at", { ascending: false }).limit(50)),
       q(db.from("posts").select(POST).eq("business_id", id).order("created_at", { ascending: false }).limit(10))]);
     const pic = await photos([b]), own = me && b.owner_id === me.id, mine = revs.find((r) => r.author_id === me?.id);
-    const map = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(`${b.name}, ${b.address}, ${areas.find((a) => a.id === b.area_id)?.name_en ?? ""}, Tumakuru`);
+    const map = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(`${b.name}, ${b.address}, ${areas.find((a) => a.id === b.area_id)?.name_en ?? ""}, ${regions.find((x) => x.id === b.region_id)?.name_en}`);
     return h`${pic[b.photo_path] && h`<img class="photo" src="${pic[b.photo_path]}" alt="${b.name}">`}
-      <div><h1>${b.name}</h1><p class="mute">${CATS[b.category][lang]} · ${area(b.area_id)}</p>${b.verified && h`<span class="badge">${t("verifiedB")}</span>`}</div>
+      <div><h1>${b.name}</h1><p class="mute">${CATS[b.category][lang]} · ${place(b)}</p>${b.verified && h`<span class="badge">${t("verifiedB")}</span>`}</div>
       ${b.status !== "approved" && h`<p class="note"><b>${t(b.status)}.</b> ${t("pendingT")}</p>`}
       <div class="row"><a class="btn" href="tel:${b.phone}">${t("call")}</a>${b.whatsapp && h`<a class="btn alt" target="_blank" rel="noopener" href="https://wa.me/${b.phone.length === 10 ? "91" + b.phone : b.phone}">${t("whatsapp")}</a>`}
       <a class="btn alt" target="_blank" rel="noopener" href="${map}">${t("dir")}</a>${act(t("share"), "share", { title: b.name }, "btn alt")}</div>
@@ -168,7 +175,7 @@ const S = {
       ${field(t("keywords"), h`<input name="keywords" maxlength="120" placeholder="${t("keywordsPh")}" value="${b.keywords}">`)}
       ${field(t("phoneB"), h`<input name="phone" type="tel" inputmode="numeric" required pattern="[0-9]{3,12}" maxlength="12" value="${b.phone}">`, t("phoneBH"))}
       <label class="tick"><input type="checkbox" name="whatsapp" ${b.whatsapp && h`checked`}> ${t("waOn")}</label>
-      ${field(t("area"), h`<select name="area_id" required><option value="">${t("choose")}</option>${areaOpts(b.area_id)}</select>`)}
+      ${field(t("area"), h`<select name="area_id" required><option value="">${t("choose")}</option>${allAreaOpts(b.area_id, true)}</select>`)}
       ${field(t("address"), h`<input name="address" maxlength="200" value="${b.address}">`)}
       ${field(t("hours"), h`<input name="hours" maxlength="80" placeholder="${t("hoursPh")}" value="${b.hours}">`)}
       ${field(t("about"), h`<textarea name="about" maxlength="600">${b.about}</textarea>`)}
@@ -182,7 +189,7 @@ const S = {
     const [ev, rows, top] = await Promise.all([upcoming(10), q(p.get("before") ? x.lt("created_at", p.get("before")) : x),
       fol || p.get("before") ? [] : q(db.from("posts").select(POST).eq("region_id", region.id).eq("hidden", false).gt("boosted_until", now).limit(3))]);
     const list = [...top, ...rows.filter((r) => !top.some((y) => y.id === r.id))];
-    return h`<div class="row between"><h1>${t("community")}</h1><a class="btn sm" href="#/newpost">${t("newPost")}</a></div>
+    return h`${cityPick()}<div class="row between"><h1>${t("community")}</h1><a class="btn sm" href="#/newpost">${t("newPost")}</a></div>
       <div class="row between"><h2>${t("events")}</h2><a class="link" href="#/newevent">${t("newEvent")}</a></div>
       ${ev.length ? h`<div class="strip">${ev.map(eventCard)}</div>` : h`<p class="mute">${t("noEvents")}</p>`}
       ${me && h`<div class="chips"><a href="#/community" ${!fol && h`aria-current="true"`}>${t("everyone")}</a><a href="#/community?tab=following" ${fol && h`aria-current="true"`}>${t("following")}</a></div>`}
@@ -209,6 +216,7 @@ const S = {
   async newevent() {
     if (!me) return joinCard();
     return h`<h1>${t("newEvent")}</h1><p class="note">${t("evPublic")}</p><form data-form="event">
+      ${cities().length > 1 && field(t("city"), h`<select name="region_id">${cityOpts()}</select>`)}
       ${field(t("evName"), h`<input name="title" required minlength="3" maxlength="100">`)}${field(t("evWhen"), h`<input name="starts_at" type="datetime-local" required>`)}
       ${field(t("evPlace"), h`<input name="place" required minlength="2" maxlength="120">`)}${field(t("about"), h`<textarea name="about" maxlength="1000"></textarea>`)}${submit(t("newEvent"))}</form>`;
   },
@@ -227,7 +235,7 @@ const S = {
     let x = db.from("requests").select("*").eq("hidden", false).order("created_at", { ascending: false }).limit(50);
     x = mine ? x.eq("author_id", me.id) : x.eq("region_id", region.id).eq("closed", false).gt("created_at", new Date(Date.now() - 14 * 864e5).toISOString());
     const rows = await q(x);
-    return h`<div class="row between"><h1>${t("requests")}</h1><a class="btn sm" href="#/newrequest">${t("newReq")}</a></div>
+    return h`${cityPick()}<div class="row between"><h1>${t("requests")}</h1><a class="btn sm" href="#/newrequest">${t("newReq")}</a></div>
       <div class="chips"><a href="#/requests" ${!mine && h`aria-current="true"`}>${t("open")}</a><a href="#/requests?tab=mine" ${mine && h`aria-current="true"`}>${t("mine")}</a></div>
       ${rows.length ? rows.map(reqCard) : empty(t("noReq"))}`;
   },
@@ -236,7 +244,7 @@ const S = {
     return h`<h1>${t("newReq")}</h1><p class="note">${t("reqIntro")}</p><form data-form="request">
       ${field(t("reqText"), h`<textarea name="body" required minlength="5" maxlength="500" placeholder="${t("reqPh")}"></textarea>`)}
       ${field(t("category"), h`<select name="category" required><option value="">${t("choose")}</option>${catOpts()}</select>`)}
-      ${field(t("area"), h`<select name="area_id">${areaOpts(me.area_id)}</select>`)}
+      ${field(t("area"), h`<select name="area_id">${allAreaOpts(region.id === me.region_id && me.area_id)}</select>`)}
       <fieldset><legend>${t("when")}</legend><div class="opts">${["today", "tomorrow", "week"].map((w, i) => h`<label><input type="radio" name="needed" value="${w}" ${!i && h`checked`}><span>${t(w)}</span></label>`)}</div></fieldset>${submit(t("send"))}</form>`;
   },
   async r([id]) {
@@ -261,7 +269,7 @@ const S = {
     const [posts, bs] = await Promise.all([q(db.from("posts").select(POST).eq("author_id", id).is("business_id", null).eq("hidden", false).order("created_at", { ascending: false }).limit(30)),
       q(db.from("businesses").select("*").eq("owner_id", id).eq("status", "approved"))]);
     const locked = u.is_private && !self && !f?.accepted;
-    return h`<div><h1>${u.name}</h1><p class="mute">${area(u.area_id)} · ${t(u.is_private ? "priv" : "pub")}</p>${okR(u)}</div>${u.bio && h`<p class="body">${u.bio}</p>`}
+    return h`<div><h1>${u.name}</h1><p class="mute">${place(u)} · ${t(u.is_private ? "priv" : "pub")}</p>${okR(u)}</div>${u.bio && h`<p class="body">${u.bio}</p>`}
       ${!self && h`<div class="row">${act(t(!f ? "follow" : f.accepted ? "unfollow" : "requested"), "follow", { id, on: f ? 1 : "" }, f ? "btn alt" : "btn")}${canAsk("profile", id)}</div>`}
       ${me?.is_admin && !u.is_admin && h`<div class="row">${adminBtn(t(u.verified ? "unverify" : "verify"), "profile", id, "verify")}${adminBtn(t(u.suspended ? "unsuspend" : "suspend"), "profile", id, "suspend", 1)}</div>`}
       ${bs.map((b) => bizCard(b, {}))}${locked && !posts.length ? empty(t("locked")) : posts.length ? await postList(posts) : h`<p class="mute">${t("noPosts")}</p>`}`;
@@ -271,12 +279,12 @@ const S = {
     const [bs, fs] = await Promise.all([myBiz(), q(db.from("follows").select("accepted, who:profiles!follower_id(id,name,verified)").eq("followee_id", me.id).order("created_at"))]);
     const person = (f, b) => f.who && h`<div class="card"><a href="#/u/${f.who.id}"><b>${f.who.name}</b></a><div class="row">${b && act(t("accept"), "accept", { id: f.who.id }, "btn sm")}${act(t("remove"), "unfollower", { id: f.who.id }, "link red")}</div></div>`;
     const wait = fs.filter((f) => !f.accepted), have = fs.filter((f) => f.accepted);
-    return h`<div class="row between"><div><h1>${me.name}</h1><p class="mute">${area(me.area_id)} · ${t(me.is_private ? "priv" : "pub")}</p>${okR(me)}</div><a class="btn alt sm" href="#/u/${me.id}">${t("viewProfile")}</a></div>
+    return h`<div class="row between"><div><h1>${me.name}</h1><p class="mute">${place(me)} · ${t(me.is_private ? "priv" : "pub")}</p>${okR(me)}</div><a class="btn alt sm" href="#/u/${me.id}">${t("viewProfile")}</a></div>
       ${me.suspended && h`<p class="note">${t("suspended")}</p>`}${me.is_admin && h`<a class="btn dark" href="#/admin">${t("admin")}</a>`}
       ${wait.length > 0 && h`<h2>${t("followReq")}</h2>${wait.map((f) => person(f, 1))}`}
       <h2>${t("myBiz")}</h2>${bs.map((b) => bizCard(b, {}))}<a class="btn alt" href="#/bizform">${t("addBiz")}</a>
       <h2>${t("settings")}</h2><form data-form="me">${field(t("name"), h`<input name="name" required minlength="2" maxlength="60" value="${me.name}">`)}
-      ${field(t("area"), h`<select name="area_id">${areaOpts(me.area_id)}</select>`)}${field(t("bio"), h`<textarea name="bio" maxlength="200">${me.bio}</textarea>`)}${privacyPick(me.is_private)}${submit(t("save"))}</form>
+      ${field(t("area"), h`<select name="area_id">${areaOpts(me.area_id, me.region_id)}</select>`)}${field(t("bio"), h`<textarea name="bio" maxlength="200">${me.bio}</textarea>`)}${privacyPick(me.is_private)}${submit(t("save"))}</form>
       ${have.length > 0 && h`<details><summary><b>${t("followers")} (${have.length})</b></summary><div class="stack">${have.map((f) => person(f))}</div></details>`}
       <details><summary><b>${t("changePass")}</b></summary><form data-form="pass">${field(t("newPass"), h`<input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="72">`, t("passwordH"))}${submit(t("save"))}</form></details>
       <a class="link" href="#/privacy">${t("privacy")}</a>${helpLink()}${act(t("logout"), "logout", {}, "btn alt")}
@@ -289,8 +297,8 @@ const S = {
       ${field(t("mobile"), h`<input name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" required pattern="[6-9][0-9]{9}" maxlength="10">`, t("mobileH"))}
       ${field(t("password"), h`<input name="password" type="password" autocomplete="new-password" required minlength="8" maxlength="72">`, t("passwordH"))}
       ${field(t("pin"), h`<input name="pin" inputmode="numeric" autocomplete="postal-code" required pattern="[0-9]{6}" maxlength="6">`)}
-      <div id="outside" class="note stack" hidden><p>${t("outside")}</p>${act(t("waitB"), "waitlist")}</div>
-      ${field(t("area"), h`<select name="area_id" required><option value="">${t("choose")}</option>${areaOpts()}</select>`)}${privacyPick(true)}
+      <div id="outside" class="note stack" hidden><p>${t("outside")} ${cities().map(loc).join(", ")}</p>${act(t("waitB"), "waitlist")}</div>
+      ${field(t("area"), h`<select name="area_id" required disabled><option value="">${t("pinFirst")}</option></select>`)}${privacyPick(true)}
       <label class="tick"><input type="checkbox" name="consent" required><span>${t("consent")} <a href="#/privacy" target="_blank">${t("privacy")}</a></span></label>${submit(t("create"))}</form>`;
   },
   async login() {
@@ -320,7 +328,7 @@ const S = {
       <h2>${t("adPending")} (${pend.length})</h2>${pend.length ? pend.map((b) => bizCard(b, {})) : h`<p class="mute">${t("nothing")}</p>`}
       <h2>${t("adReports")} (${reps.length})</h2>${reps.length ? reps.map((r) => h`<div class="card"><span class="mute">${r.kind} · ${when(r.created_at)}</span><p class="body">${r.reason}</p><div class="row"><a class="btn alt sm" href="${open(r)}">${t("openIt")}</a>${adminBtn(t("done"), "report", r.id, "done")}</div></div>`) : h`<p class="mute">${t("nothing")}</p>`}
       <h2>${t("adMembers")} (${mem.length})</h2><form data-form="findmember" class="row"><input class="grow" name="q" type="search" value="${find}" aria-label="${t("findMember")}" placeholder="${t("findMember")}"><button class="btn">${t("search")}</button></form>
-      ${shown.slice(0, 50).map((m) => h`<div class="card"><div><a href="#/u/${m.who.id}"><b>${m.who.name}</b></a> ${okR(m.who)}<br><span class="mute">${m.phone} · ${m.pin} · ${area(m.who.area_id)}</span></div>
+      ${shown.slice(0, 50).map((m) => h`<div class="card"><div><a href="#/u/${m.who.id}"><b>${m.who.name}</b></a> ${okR(m.who)}<br><span class="mute">${m.phone} · ${m.pin} · ${place(m.who)}</span></div>
         <div class="row"><a class="btn alt sm" href="tel:${m.phone}">${t("call")}</a>${adminBtn(t(m.who.verified ? "unverify" : "verify"), "profile", m.who.id, "verify")}${!m.who.is_admin && act(t("resetPw"), "resetpw", { id: m.who.id, sure: 1 })}</div><p class="body" data-out></p></div>`)}
       <h2>${t("adWait")} (${wait.length})</h2>${wait.slice(0, 50).map((w) => h`<p>${w.phone} · ${w.pin}</p>`)}`;
   },
@@ -332,13 +340,19 @@ const helpLink = () => SUPPORT_WHATSAPP && h`<a class="btn alt" target="_blank" 
 
 // ---------- routing ----------
 const TAB = { search: "search", b: "search", bizform: "search", community: "community", p: "community", newpost: "community", newevent: "community", e: "community", u: "community", requests: "requests", r: "requests", newrequest: "requests", profile: "profile", join: "profile", login: "profile", admin: "profile" };
+// The app carries the name of the city being viewed.
+function brand(r) {
+  const name = lang ? r.brand_kn : r.brand_en;
+  $("#brand").textContent = name; document.title = `${name} ${t("connect")}`;
+}
 let turn = 0;
 async function render(keep) {
   const mine = ++turn, [path, qs] = location.hash.replace(/^#\/?/, "").split("?"), [name, ...args] = path.split("/");
   const key = Object.hasOwn(S, name) ? name : "home", root = NAV.some((n) => n[0] === key);
   document.documentElement.lang = lang ? "kn" : "en";
-  $("#top").innerHTML = h`${!root && h`<a class="back" href="#/${TAB[key] ?? "home"}" data-act="back" aria-label="${t("back")}">←</a>`}<a class="brand" href="#/home"><img src="icon.svg" width="36" height="36" alt=""><span><b>${t("app")}</b><small>${t("connect")}</small></span></a><button type="button" data-act="lang" lang="${lang ? "en" : "kn"}">${t("other")}</button>`;
+  $("#top").innerHTML = h`${!root && h`<a class="back" href="#/${TAB[key] ?? "home"}" data-act="back" aria-label="${t("back")}">←</a>`}<a class="brand" href="#/home"><img src="icon.svg" width="36" height="36" alt=""><span><b id="brand"></b><small>${t("connect")}</small></span></a><button type="button" data-act="lang" lang="${lang ? "en" : "kn"}">${t("other")}</button>`;
   $("#nav").innerHTML = h`${NAV.map(([n, d]) => h`<a href="#/${n}" ${(TAB[key] ?? key) === n && h`aria-current="page"`}>${icon(d)}${t(n)}</a>`)}`;
+  if (region) brand(region);
   if (!keep) $("#main").innerHTML = '<div class="wait"></div><div class="wait"></div>';
   let out;
   try {
@@ -346,6 +360,7 @@ async function render(keep) {
     out = await S[key](args, new URLSearchParams(qs));
   } catch (e) { out = h`<div class="empty" role="alert"><p>${say(e)}</p>${act(t("retry"), "retry")}</div>`; }
   if (mine !== turn) return;
+  if (region) brand(region);
   $("#main").innerHTML = out;
   if (!keep) { scrollTo(0, 0); $("#main").focus({ preventScroll: true }); }
 }
@@ -360,9 +375,10 @@ async function start() {
   const rs = await q(db.from("regions").select("*").order("sort"));
   await loadMe();
   regions = rs;
-  const r = rs.find((x) => x.id === me?.region_id) ?? rs.find((x) => x.live);
-  areas = await q(db.from("areas").select("*").eq("region_id", r.id).order("sort"));
-  region = r;
+  areas = await q(db.from("areas").select("*").order("sort"));
+  // Members always start in their own city. Visitors start in the city of the link they opened, or the one they last chose.
+  const want = [me?.region_id, document.documentElement.dataset.city, localStorage.city];
+  region = want.map((id) => rs.find((x) => x.id === id && (x.live || id === me?.region_id))).find(Boolean) ?? rs.find((x) => x.live);
 }
 
 // ---------- actions ----------
@@ -439,7 +455,7 @@ const F = {
     toast(t("posted")); go("#/community");
   },
   // Times are typed and shown as India time, whatever the phone is set to.
-  async event(v) { const e = await q(db.from("events").insert({ title: v.title, place: v.place, about: v.about, starts_at: v.starts_at + ":00+05:30" }).select("id").single()); toast(t("posted")); go(`#/e/${e.id}`); },
+  async event(v) { const e = await q(db.from("events").insert({ title: v.title, place: v.place, about: v.about, region_id: v.region_id ?? region.id, starts_at: v.starts_at + ":00+05:30" }).select("id").single()); toast(t("posted")); go(`#/e/${e.id}`); },
   async comment(v, d) { await q(db.from("comments").insert({ post_id: d.id, body: v.body })); await render(true); },
   async request(v) { const r = await q(db.from("requests").insert({ ...v, area_id: +v.area_id }).select("id").single()); toast(t("posted")); go(`#/r/${r.id}`); },
   async reply(v, d) { await q(db.from("replies").insert({ request_id: d.id, business_id: v.business_id, body: v.body })); toast(t("posted")); await render(true); },
@@ -464,9 +480,22 @@ document.addEventListener("submit", async (e) => {
   try { await F[f.dataset.form](Object.fromEntries(new FormData(f)), f.dataset); }
   catch (x) { err ? (err.textContent = say(x)) : toast(say(x)); } finally { b.disabled = false; }
 });
-document.addEventListener("change", (e) => { if (e.target.matches("[data-auto]")) e.target.form.requestSubmit(); });
+document.addEventListener("change", (e) => {
+  if (e.target.matches("[data-auto]")) e.target.form.requestSubmit();
+  if (e.target.matches("[data-city]")) {
+    region = regions.find((r) => r.id === e.target.value); if (!me) localStorage.city = region.id;
+    // Filters and pages belong to the old city, so start the screen again without them.
+    const path = location.hash.split("?")[0]; location.hash === path ? render(true) : (location.hash = path);
+  }
+});
+// The PIN code decides the city, so the form then offers that city's areas.
 document.addEventListener("input", (e) => {
-  if (e.target.name === "pin" && $("#outside")) $("#outside").hidden = !(e.target.value.length === 6 && !regions.some((r) => r.live && new RegExp(r.pin_regex).test(e.target.value)));
+  if (e.target.name !== "pin" || !$("#outside")) return;
+  const pin = e.target.value, sel = e.target.form.area_id, r = pin.length === 6 && cities().find((x) => new RegExp(x.pin_regex).test(pin));
+  $("#outside").hidden = pin.length !== 6 || !!r;
+  sel.disabled = !r;
+  brand(r || region);
+  sel.innerHTML = r ? h`<option value="">${t("choose")}</option>${areaOpts(0, r.id)}` : h`<option value="">${t("pinFirst")}</option>`;
 });
 addEventListener("hashchange", () => render());
 render();

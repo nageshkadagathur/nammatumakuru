@@ -97,6 +97,27 @@ test("admin can list for an owner and hand over", async () => {
   assert.equal((await ok(ann.c.from("replies").select("id").eq("request_id", q.id))).length, 1);
   assert.equal((await ok(bob.c.from("replies").select("id").eq("request_id", q.id))).length, 0);
 });
+test("each city keeps its own members and content", async () => {
+  const blr = +sql("select id from areas where region_id = 'bengaluru' and listings order by id limit 1"), closed = +sql("select id from areas where region_id = 'bengaluru' and not listings limit 1"), tmk = ann.area, p = "9122" + run.slice(-6);
+  const base = { action: "signup", name: "Bee", phone: p, password: "test-pass-1", area_id: blr, consent: true };
+  assert.equal((await fn(anon, { ...base, pin: "572101" })).error, "bad_place");
+  assert.deepEqual(await fn(anon, { ...base, pin: "560022" }), { ok: true });
+  await denied(bob.c.from("businesses").insert(biz(bob, { area_id: closed })).select());
+  // A Tumakuru admin can list and announce in Bengaluru.
+  const [b] = await ok(adm.c.from("businesses").insert(biz(adm, { area_id: blr })).select());
+  assert.equal(b.region_id, "bengaluru");
+  assert.equal((await ok(adm.c.from("posts").insert({ body: "Offer", business_id: b.id }).select()))[0].region_id, "bengaluru");
+  assert.equal((await ok(adm.c.from("posts").insert({ body: "Mine" }).select()))[0].region_id, "tumakuru-city");
+  const ev = { title: "Meet up", place: "Park", starts_at: new Date(Date.now() + 864e5) };
+  assert.equal((await ok(adm.c.from("events").insert({ ...ev, region_id: "bengaluru" }).select()))[0].region_id, "bengaluru");
+  await denied(adm.c.from("events").insert({ ...ev, region_id: "gubbi" }).select());
+  try {
+    sql("update regions set live = false where id = 'bengaluru'");
+    assert.equal((await fn(anon, { ...base, phone: "9133" + run.slice(-6), pin: "560022" })).error, "bad_place");
+    await denied(ann.c.from("requests").insert({ area_id: blr, category: "home", needed: "today", body: "Need help" }).select());
+    await ok(ann.c.from("requests").insert({ area_id: tmk, category: "home", needed: "today", body: "Need help" }));
+  } finally { sql("update regions set live = true where id = 'bengaluru'"); }
+});
 test("events, likes, comments and counters", async () => {
   await denied(bob.c.from("events").insert({ title: "Old", place: "Here", starts_at: "2020-01-01" }).select());
   const [e] = await ok(bob.c.from("events").insert({ title: "Lake walk", place: "Amanikere", starts_at: new Date(Date.now() + 864e5) }).select());
