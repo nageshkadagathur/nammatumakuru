@@ -99,7 +99,7 @@ const reqCard = (r) => h`<a class="card" href="#/r/${r.id}"><span class="row"><s
 const POST = "*, author:" + WHO + ", business:businesses!business_id(id,name,verified)";
 function postCard(p, pic, liked) {
   const biz = p.business, mine = me?.id === p.author_id, boosted = p.boosted_until && new Date(p.boosted_until) > new Date();
-  return h`<article class="card">
+  return h`<article class="card" data-post="${p.id}">
     <div class="row between"><span class="grow"><a href="${biz ? `#/b/${biz.id}` : `#/u/${p.author_id}`}"><b>${biz ? biz.name : p.author?.name}</b></a> ${biz ? biz.verified && h`<span class="badge">${t("verifiedB")}</span>` : okR(p.author, p.region_id)}<br><span class="mute">${when(p.created_at)}</span></span>
     ${boosted && h`<span class="badge gold">${t("boosted")}</span>`}${p.hidden && h`<span class="badge grey">${t("hiddenL")}</span>`}</div>
     ${p.body && h`<p class="body">${p.body}</p>`}${pic[p.photo_path] && h`<img class="photo" src="${pic[p.photo_path]}" alt="" loading="lazy">`}
@@ -113,6 +113,20 @@ async function postList(rows) {
   const liked = new Set(me && rows.length ? (await q(db.from("post_likes").select("post_id").in("post_id", rows.map((r) => r.id)))).map((x) => x.post_id) : []);
   return rows.map((p) => postCard(p, pic, liked));
 }
+// One page of a city's posts, newest first. The main feed is the city's residents and businesses;
+// visitors' posts have a tab of their own. Paid posts lead the first page.
+const PAGE = 20;
+async function feed(tab = "", before) {
+  const posts = () => db.from("posts").select(POST).eq("region_id", region.id).eq("hidden", false);
+  let x = posts().order("created_at", { ascending: false }).limit(PAGE);
+  if (tab === "following") x = x.in("author_id", (await q(db.from("follows").select("followee_id").eq("follower_id", me.id).eq("accepted", true))).map((f) => f.followee_id));
+  else x = x.eq("by_visitor", tab === "visitors");
+  if (before) x = x.lt("created_at", before);
+  const [rows, top] = await Promise.all([q(x), tab || before ? [] : q(posts().gt("boosted_until", new Date().toISOString()).limit(3))]);
+  const list = [...top, ...rows.filter((r) => !top.some((y) => y.id === r.id))];
+  return h`${list.length ? await postList(list) : !before && empty(t(tab === "following" ? "noFollowPosts" : "noPosts"))}
+    ${rows.length === PAGE && act(t("more"), "more", { tab, before: rows[PAGE - 1].created_at }, "btn alt")}`;
+}
 const upcoming = (n) => q(db.from("events").select("*").eq("region_id", region.id).eq("hidden", false)
   .gt("starts_at", new Date(Date.now() - 3 * 36e5).toISOString()).order("starts_at").limit(n));
 const myBiz = () => q(db.from("businesses").select("*").eq("owner_id", me.id).order("created_at"));
@@ -120,17 +134,18 @@ const myBiz = () => q(db.from("businesses").select("*").eq("owner_id", me.id).or
 // ---------- screens ----------
 const S = {
   async home() {
-    const ev = await upcoming(6);
-    return h`<div class="cols"><div class="stack wide"><section class="hero stack wide">${cityPick()}<h1>${t("hi")}${me && h`, ${me.name}`}!</h1><p class="mute">${t("tag")}</p>
+    const [ev, posts] = await Promise.all([upcoming(6), feed()]);
+    return h`<div class="cols home"><div class="stack wide"><section class="hero stack wide">${cityPick()}<h1>${t("hi")}${me && h`, ${me.name}`}!</h1><p class="mute">${t("tag")}</p>
       ${!me && h`<div class="note stack"><p>${t("visitor")}</p><div class="row"><a class="btn dark sm" href="#/join">${t("join")}</a><a class="btn alt sm" href="#/login">${t("login")}</a></div></div>`}
       <form data-form="search" class="row" role="search"><input class="grow" name="q" type="search" placeholder="${t("searchPh")}" aria-label="${t("search")}"><button class="btn">${t("search")}</button></form>
       <div class="row two"><a class="btn dark" href="#/ride/cabs">${t("bookCab")}</a><a class="btn dark" href="#/ride/trucks">${t("bookTruck")}</a></div></section>
       <section class="sheet stack wide"><h2>${t("cats")}</h2><div class="cats">${Object.entries(CATS).map(([k, c]) => h`<a href="#/search?cat=${k}"><span class="tile c-${k}">${icon(c[2])}</span>${c[lang]}</a>`)}</div></section></div>
-      <div class="stack wide"><div class="panel"><h2>${t("helpT")}</h2><p>${t("helpS")}</p><a class="btn" href="#/newrequest">${t("newReq")}</a></div>
+      <div class="stack wide side"><div class="panel"><h2>${t("helpT")}</h2><p>${t("helpS")}</p><a class="btn" href="#/newrequest">${t("newReq")}</a></div>
       <div class="row between"><h2>${t("events")}</h2>${!(me && visiting()) && h`<a class="link" href="#/newevent">${t("newEvent")}</a>`}</div>
       ${ev.length ? h`<div class="strip">${ev.map(eventCard)}</div>` : h`<p class="mute">${t("noEvents")}</p>`}
       <h2>${t("emergency")}</h2><div class="nums">${["112", "108", "101", "100", "181", "1098"].map((n) => h`<a href="tel:${n}"><b>${n}</b>${t("e" + n)}</a>`)}</div>
-      <a class="link" href="#/privacy">${t("privacy")}</a></div></div>`;
+      <a class="link" href="#/privacy">${t("privacy")}</a></div>
+      <section class="stack wide"><div class="row between"><h2>${t("community")}</h2><a class="btn sm" href="#/newpost">${t("newPost")}</a></div>${posts}</section></div>`;
   },
   async search(_, p) {
     const cat = CATS[p.get("cat")] ? p.get("cat") : "", ar = p.get("area") ?? "", words = (p.get("q") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
@@ -200,21 +215,12 @@ const S = {
       return h`${cityPick()}<h1>${t("community")}</h1>${tabs}<form data-form="people" class="row" role="search"><input class="grow" name="q" type="search" value="${find}" placeholder="${t("name1")}" aria-label="${t("name1")}"><button class="btn">${t("search")}</button></form>
         ${who.length ? h`<div class="grid">${who.map((u) => h`<a class="card" href="#/u/${u.id}"><b>${u.name}</b><span class="mute">${homes(u)}</span></a>`)}</div>` : empty(t("noPeople"))}`;
     }
-    // The main feed is this city's residents and businesses. Visitors' posts have a tab of their own.
-    const vis = p.get("tab") === "visitors";
-    let x = db.from("posts").select(POST).eq("region_id", region.id).eq("hidden", false).order("created_at", { ascending: false }).limit(20);
-    if (!fol) x = x.eq("by_visitor", vis);
-    if (fol) x = x.in("author_id", (await q(db.from("follows").select("followee_id").eq("follower_id", me.id).eq("accepted", true))).map((f) => f.followee_id));
-    const now = new Date().toISOString();
-    const [ev, rows, top] = await Promise.all([upcoming(10), q(p.get("before") ? x.lt("created_at", p.get("before")) : x),
-      fol || vis || p.get("before") ? [] : q(db.from("posts").select(POST).eq("region_id", region.id).eq("hidden", false).gt("boosted_until", now).limit(3))]);
-    const list = [...top, ...rows.filter((r) => !top.some((y) => y.id === r.id))];
+    const [ev, posts] = await Promise.all([upcoming(10), feed(fol ? "following" : p.get("tab") === "visitors" ? "visitors" : "")]);
     return h`${cityPick()}<div class="row between"><h1>${t("community")}</h1><a class="btn sm" href="#/newpost">${t("newPost")}</a></div>
       <div class="cols"><div class="stack wide aside"><div class="row between"><h2>${t("events")}</h2>${!(me && visiting()) && h`<a class="link" href="#/newevent">${t("newEvent")}</a>`}</div>
       ${ev.length ? h`<div class="strip">${ev.map(eventCard)}</div>` : h`<p class="mute">${t("noEvents")}</p>`}</div>
       <div class="stack wide">${tabs}
-      ${list.length ? await postList(list) : empty(t(fol ? "noFollowPosts" : "noPosts"))}
-      ${rows.length === 20 && h`<a class="btn alt" href="#/community?${new URLSearchParams({ ...(p.get("tab") && { tab: p.get("tab") }), before: rows[19].created_at })}">${t("more")}</a>`}</div></div>`;
+      ${posts}</div></div>`;
   },
   async p([id]) {
     const p = await q(db.from("posts").select(POST).eq("id", id).maybeSingle());
@@ -382,6 +388,12 @@ function brand(r) {
   const name = lang ? r.brand_kn : r.brand_en;
   $("#brand").textContent = name; document.title = `${name} ${t("connect")}`;
 }
+// Older posts load by themselves as the reader nears the end; the button stays for keyboards and retries.
+const nearEnd = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { nearEnd.unobserve(e.target); e.target.click(); } }), { rootMargin: "600px" });
+function watchMore() { nearEnd.disconnect(); const b = $("[data-act=more]"); if (b) nearEnd.observe(b); }
+// Opening a post, profile, business or event from a feed keeps the feed, so going back returns to the same place.
+let shown = null, kept = null;
+const FEEDS = ["home", "community"], INSIDE = ["p", "u", "b", "e"];
 let turn = 0;
 async function render(keep) {
   const mine = ++turn, [path, qs] = location.hash.replace(/^#\/?/, "").split("?"), [name, ...args] = path.split("/");
@@ -390,7 +402,16 @@ async function render(keep) {
   $("#top").innerHTML = h`${!root && h`<a class="back" href="#/${TAB[key] ?? "home"}" data-act="back" aria-label="${t("back")}">←</a>`}<a class="brand" href="#/home"><img src="icon.svg" width="36" height="36" alt=""><span><b id="brand"></b><small>${t("connect")}</small></span></a><button type="button" data-act="lang" lang="${lang ? "en" : "kn"}">${t("other")}</button>`;
   $("#nav").innerHTML = h`${NAV.map(([n, d]) => h`<a href="#/${n}" ${(TAB[key] ?? key) === n && h`aria-current="page"`}>${icon(d)}${t(n)}</a>`)}`;
   if (region) brand(region);
+  if (!keep) {
+    if (shown !== null && INSIDE.includes(key)) kept = { hash: shown, nodes: [...$("#main").childNodes], y: scrollY };
+    else if (!INSIDE.includes(key) && kept?.hash !== location.hash) kept = null;
+  }
+  shown = null;
   $("#main").dataset.screen = key;
+  if (!keep && kept && !INSIDE.includes(key)) {
+    $("#main").replaceChildren(...kept.nodes); scrollTo(0, kept.y); shown = kept.hash; kept = null;
+    return watchMore();
+  }
   if (!keep) $("#main").innerHTML = '<div class="wait"></div><div class="wait"></div>';
   let out;
   try {
@@ -399,7 +420,8 @@ async function render(keep) {
   } catch (e) { out = h`<div class="empty" role="alert"><p>${say(e)}</p>${act(t("retry"), "retry")}</div>`; }
   if (mine !== turn) return;
   if (region) brand(region);
-  $("#main").innerHTML = out;
+  $("#main").innerHTML = out; watchMore();
+  if (FEEDS.includes(key)) shown = location.hash;
   if (!keep) { scrollTo(0, 0); $("#main").focus({ preventScroll: true }); }
 }
 const go = (to) => (location.hash === to ? render() : (location.hash = to));
@@ -439,6 +461,14 @@ const A = {
   async back() { history.length > 1 ? history.back() : go("#/home"); },
   async retry() { await render(); },
   async logout() { await db.auth.signOut({ scope: "local" }); region = null; me = null; go("#/home"); },
+  async more(d, b) {
+    const out = document.createElement("template");
+    out.innerHTML = await feed(d.tab, d.before);
+    if (!b.isConnected) return; // The page changed while the posts were loading.
+    // A paid post shown at the top comes round again at its own date.
+    out.content.querySelectorAll("[data-post]").forEach((c) => $(`[data-post="${c.dataset.post}"]`) && c.remove());
+    b.replaceWith(out.content); watchMore();
+  },
   async like(d, b) {
     if (!me) return toast(t("needJoin"));
     const on = b.getAttribute("aria-pressed") === "true", [mark, n] = b.querySelectorAll("span");
@@ -525,6 +555,7 @@ document.addEventListener("click", async (e) => {
     const old = b.textContent; b.dataset.armed = 1; b.textContent = t("sure");
     return setTimeout(() => { if (b.isConnected) { delete b.dataset.armed; b.textContent = old; } }, 4000);
   }
+  if (!["back", "share", "more"].includes(b.dataset.act)) kept = null; // The kept feed would now be out of date.
   b.disabled = true;
   try { await A[b.dataset.act](b.dataset, b); } catch (x) { toast(say(x)); } finally { b.disabled = false; }
 });
@@ -532,7 +563,7 @@ document.addEventListener("submit", async (e) => {
   e.preventDefault();
   const f = e.target, b = f.querySelector("button:not([type=button])"), err = f.querySelector(".err");
   if (err) err.textContent = "";
-  b.disabled = true;
+  kept = null; b.disabled = true;
   try { await F[f.dataset.form](Object.fromEntries(new FormData(f)), f.dataset); }
   catch (x) { err ? (err.textContent = say(x)) : toast(say(x)); } finally { b.disabled = false; }
 });
