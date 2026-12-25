@@ -1,7 +1,7 @@
 :root{--teal:#0E4D64;--gold:#F4A300;--ink:#0B2730;--mute:#51646B;--line:#D8E1E4;--soft:#F1F6F7;--red:#A8261B;--green:#1F6B45}
 *{box-sizing:border-box}
 html{background:#E6EDEF}
-body{margin:0 auto;max-width:560px;min-height:100vh;min-height:100dvh;background:#fff;color:var(--ink);font:16px/1.5 'Noto Sans Kannada',system-ui,sans-serif;display:flex;flex-direction:column}
+body{margin:0 auto;min-height:100vh;min-height:100dvh;background:#fff;color:var(--ink);font:16px/1.5 'Noto Sans Kannada',system-ui,sans-serif;display:flex;flex-direction:column}
 h1,h2,h3,.brand b{font-family:'Baloo Tamma 2','Noto Sans Kannada',sans-serif;line-height:1.2;margin:0}
 h1{font-size:26px}h2{font-size:20px}h3{font-size:17px}
 p{margin:0}a{color:var(--teal)}
@@ -13,8 +13,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 #top button,#top .back{background:none;border:1.5px solid rgba(255,255,255,.5);border-radius:22px;color:#fff;min-height:44px;min-width:44px;padding:0 14px;font-weight:600;cursor:pointer;display:grid;place-items:center;text-decoration:none}
 .brand{flex:1;display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none;min-width:0}
 .brand img{border-radius:10px}.brand span{display:flex;flex-direction:column;line-height:1}.brand b{font-size:21px;line-height:1}.brand small{color:var(--gold);font-weight:600;font-size:12px;margin-top:3px}
-main{flex:1;padding:18px 16px 32px;display:flex;flex-direction:column;gap:16px;min-width:0}
-#nav{position:sticky;bottom:0;z-index:5;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:4px 2px calc(4px + env(safe-area-inset-bottom))}
+main{flex:1;width:100%;max-width:760px;margin:0 auto;padding:18px 16px 32px;display:flex;flex-direction:column;gap:16px;min-width:0}
+#nav{order:1;position:sticky;bottom:0;z-index:5;background:#fff;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:4px 2px calc(4px + env(safe-area-inset-bottom))}
 #nav a{min-height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;color:var(--mute);text-decoration:none;border-radius:12px}
 #nav a[aria-current]{color:var(--teal);font-weight:600;background:var(--soft)}
 svg.i{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -55,3 +55,29 @@ label.tick{flex-direction:row;align-items:flex-start;gap:10px;font-weight:400;mi
 @media (max-width:340px){.cats{grid-template-columns:repeat(3,1fr)}}
 .toggle{display:flex;gap:4px;background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:4px}.toggle button{flex:1;min-height:44px;border:0;border-radius:10px;background:none;font-weight:600;color:var(--mute);cursor:pointer}.toggle button[aria-pressed=true]{background:var(--teal);color:#fff}
 .stack.tight{gap:6px}.row.two>*{flex:1 1 140px}.c-cabs{background:#FFF0B8}.c-trucks{background:#D3E9E4}details>form,details>.stack{margin-top:12px}summary{min-height:44px;padding:10px 0;cursor:pointer}form details{display:block}form details label{margin-top:12px}
+.stack.wide{gap:16px;min-width:0}.cols,.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.grid{gap:12px}
+@media (min-width:600px){.cats{grid-template-columns:repeat(5,1fr);row-gap:18px}}
+/* Laptops and desktops: menu in the top bar, page content in two columns. */
+@media (min-width:1024px){
+html,body{background:var(--soft)}
+:root{--edge:max(24px,calc((100vw - 1200px)/2))}
+#top{padding:10px var(--edge);min-height:72px}
+#nav{order:0;position:fixed;top:0;right:calc(var(--edge) + 104px);height:72px;z-index:6;background:none;border:0;padding:0;display:flex;align-items:center;gap:4px}
+#nav a{flex-direction:row;min-height:44px;padding:0 14px;gap:8px;font-size:15px;color:#fff}#nav a:hover{background:rgba(255,255,255,.12)}#nav a[aria-current]{background:#fff;color:var(--teal)}#nav svg.i{width:20px;height:20px}
+main{margin:32px auto;padding:32px;background:#fff;border:1px solid var(--line);border-radius:20px;flex:none}
+main:is([data-screen=home],[data-screen=search],[data-screen=community],[data-screen=requests]){max-width:none;margin:0;padding:28px var(--edge) 56px;background:none;border:0;border-radius:0;gap:20px}
+h1{font-size:32px}h2{font-size:22px}
+.cols{grid-template-columns:minmax(0,1fr) 360px;gap:28px;align-items:start}.cols.left{grid-template-columns:280px minmax(0,1fr)}
+.aside{grid-column:2;grid-row:1}.aside+*{grid-column:1;grid-row:1}.grid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.card,.chips a,.toggle{background:#fff}a.card:hover{border-color:var(--teal)}
+.toggle{width:340px}.toggle button:not([aria-pressed=true]):hover{background:var(--soft)}
+.strip{flex-direction:column;overflow:visible}.strip>*{flex:none}
+.sheet{background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px}
+.cats a{padding:12px 4px;border-radius:14px;font-size:14px}.cats a:hover{background:var(--soft)}.tile{width:60px;height:60px}
+.hero{background:var(--teal);color:#fff;border-radius:20px;padding:28px}.hero h1{font-size:38px}.hero .mute{color:#D3E3E8;font-size:16px}.hero .badge.grey{color:var(--mute)}.hero .note{color:var(--ink)}
+.hero .toggle{background:rgba(255,255,255,.12);border-color:transparent}.hero .toggle button{color:#fff}.hero .toggle button[aria-pressed=true]{background:#fff;color:var(--teal)}.hero .toggle button:not([aria-pressed=true]):hover{background:rgba(255,255,255,.12)}
+.hero input{color:var(--ink);border-color:#fff}.hero>.row.two .btn{background:none;border:1.5px solid rgba(255,255,255,.6)}.hero>.row.two .btn:hover{background:rgba(255,255,255,.12)}
+.filters .row{flex-direction:column;align-items:stretch}.filters .grow{flex:none}.filters .chips{flex-direction:column;gap:2px;overflow:visible}.filters .chips a{place-items:center start;border-color:transparent;background:none;border-radius:12px}.filters .chips a:hover{background:#fff}.filters .chips a[aria-current]{background:var(--teal)}
+.nums a{background:#fff;border:1px solid var(--line)}.photo{max-height:520px}
+.btn:hover,.link:hover{filter:brightness(.95)}#toast{bottom:32px}
+}

@@ -121,16 +121,16 @@ const myBiz = () => q(db.from("businesses").select("*").eq("owner_id", me.id).or
 const S = {
   async home() {
     const ev = await upcoming(6);
-    return h`${cityPick()}<h1>${t("hi")}${me && h`, ${me.name}`}!</h1><p class="mute">${t("tag")}</p>
+    return h`<div class="cols"><div class="stack wide"><section class="hero stack wide">${cityPick()}<h1>${t("hi")}${me && h`, ${me.name}`}!</h1><p class="mute">${t("tag")}</p>
       ${!me && h`<div class="note stack"><p>${t("visitor")}</p><div class="row"><a class="btn dark sm" href="#/join">${t("join")}</a><a class="btn alt sm" href="#/login">${t("login")}</a></div></div>`}
       <form data-form="search" class="row" role="search"><input class="grow" name="q" type="search" placeholder="${t("searchPh")}" aria-label="${t("search")}"><button class="btn">${t("search")}</button></form>
-      <div class="row two"><a class="btn dark" href="#/ride/cabs">${t("bookCab")}</a><a class="btn dark" href="#/ride/trucks">${t("bookTruck")}</a></div>
-      <h2>${t("cats")}</h2><div class="cats">${Object.entries(CATS).map(([k, c]) => h`<a href="#/search?cat=${k}"><span class="tile c-${k}">${icon(c[2])}</span>${c[lang]}</a>`)}</div>
-      <div class="panel"><h2>${t("helpT")}</h2><p>${t("helpS")}</p><a class="btn" href="#/newrequest">${t("newReq")}</a></div>
+      <div class="row two"><a class="btn dark" href="#/ride/cabs">${t("bookCab")}</a><a class="btn dark" href="#/ride/trucks">${t("bookTruck")}</a></div></section>
+      <section class="sheet stack wide"><h2>${t("cats")}</h2><div class="cats">${Object.entries(CATS).map(([k, c]) => h`<a href="#/search?cat=${k}"><span class="tile c-${k}">${icon(c[2])}</span>${c[lang]}</a>`)}</div></section></div>
+      <div class="stack wide"><div class="panel"><h2>${t("helpT")}</h2><p>${t("helpS")}</p><a class="btn" href="#/newrequest">${t("newReq")}</a></div>
       <div class="row between"><h2>${t("events")}</h2>${!(me && visiting()) && h`<a class="link" href="#/newevent">${t("newEvent")}</a>`}</div>
       ${ev.length ? h`<div class="strip">${ev.map(eventCard)}</div>` : h`<p class="mute">${t("noEvents")}</p>`}
       <h2>${t("emergency")}</h2><div class="nums">${["112", "108", "101", "100", "181", "1098"].map((n) => h`<a href="tel:${n}"><b>${n}</b>${t("e" + n)}</a>`)}</div>
-      <a class="link" href="#/privacy">${t("privacy")}</a>`;
+      <a class="link" href="#/privacy">${t("privacy")}</a></div></div>`;
   },
   async search(_, p) {
     const cat = CATS[p.get("cat")] ? p.get("cat") : "", ar = p.get("area") ?? "", words = (p.get("q") ?? "").toLowerCase().split(/\s+/).filter(Boolean);
@@ -143,12 +143,12 @@ const S = {
       return words.every((w) => hay.includes(w));
     }).slice(0, 100);
     const pic = await photos(rows), link = (c) => "#/search?" + new URLSearchParams({ cat: c, area: ar, q: p.get("q") ?? "" });
-    return h`${cityPick()}<h1>${t("search")}</h1><form data-form="search" role="search"><input type="hidden" name="cat" value="${cat}">
+    return h`${cityPick()}<h1>${t("search")}</h1><div class="cols left"><div class="stack wide filters"><form data-form="search" role="search"><input type="hidden" name="cat" value="${cat}">
       <div class="row"><input class="grow" name="q" type="search" value="${p.get("q")}" placeholder="${t("searchPh")}" aria-label="${t("search")}"><button class="btn">${t("search")}</button></div>
       <select name="area" data-auto aria-label="${t("area")}"><option value="">${t("allAreas")}</option>${areaOpts(+ar, region.id, true)}</select></form>
-      <div class="chips"><a href="${link("")}" ${!cat && h`aria-current="true"`}>${t("all")}</a>${Object.entries(CATS).map(([k, c]) => h`<a href="${link(k)}" ${k === cat && h`aria-current="true"`}>${c[lang]}</a>`)}</div>
-      ${rows.length ? h`<div class="stack">${rows.map((b) => bizCard(b, pic))}</div>` : empty(t("noBiz"), h`<a class="btn" href="#/newrequest">${t("newReq")}</a>`)}
-      <a class="btn alt" href="#/bizform">${t("addBiz")}</a>`;
+      <div class="chips"><a href="${link("")}" ${!cat && h`aria-current="true"`}>${t("all")}</a>${Object.entries(CATS).map(([k, c]) => h`<a href="${link(k)}" ${k === cat && h`aria-current="true"`}>${c[lang]}</a>`)}</div></div>
+      <div class="stack wide">${rows.length ? h`<div class="grid">${rows.map((b) => bizCard(b, pic))}</div>` : empty(t("noBiz"), h`<a class="btn" href="#/newrequest">${t("newReq")}</a>`)}
+      <a class="btn alt" href="#/bizform">${t("addBiz")}</a></div></div>`;
   },
   async b([id]) {
     const b = await q(db.from("businesses").select("*").eq("id", id).maybeSingle());
@@ -198,7 +198,7 @@ const S = {
       const find = (p.get("q") ?? "").replace(/[%_\\]/g, "");
       const who = await q(db.from("profiles").select("*").or(`region_id.eq.${region.id},hometown_region_id.eq.${region.id}`).neq("id", me.id).ilike("name", `%${find}%`).order("created_at", { ascending: false }).limit(50));
       return h`${cityPick()}<h1>${t("community")}</h1>${tabs}<form data-form="people" class="row" role="search"><input class="grow" name="q" type="search" value="${find}" placeholder="${t("name1")}" aria-label="${t("name1")}"><button class="btn">${t("search")}</button></form>
-        ${who.length ? who.map((u) => h`<a class="card" href="#/u/${u.id}"><b>${u.name}</b><span class="mute">${homes(u)}</span></a>`) : empty(t("noPeople"))}`;
+        ${who.length ? h`<div class="grid">${who.map((u) => h`<a class="card" href="#/u/${u.id}"><b>${u.name}</b><span class="mute">${homes(u)}</span></a>`)}</div>` : empty(t("noPeople"))}`;
     }
     // The main feed is this city's residents and businesses. Visitors' posts have a tab of their own.
     const vis = p.get("tab") === "visitors";
@@ -210,11 +210,11 @@ const S = {
       fol || vis || p.get("before") ? [] : q(db.from("posts").select(POST).eq("region_id", region.id).eq("hidden", false).gt("boosted_until", now).limit(3))]);
     const list = [...top, ...rows.filter((r) => !top.some((y) => y.id === r.id))];
     return h`${cityPick()}<div class="row between"><h1>${t("community")}</h1><a class="btn sm" href="#/newpost">${t("newPost")}</a></div>
-      <div class="row between"><h2>${t("events")}</h2>${!(me && visiting()) && h`<a class="link" href="#/newevent">${t("newEvent")}</a>`}</div>
-      ${ev.length ? h`<div class="strip">${ev.map(eventCard)}</div>` : h`<p class="mute">${t("noEvents")}</p>`}
-      ${tabs}
+      <div class="cols"><div class="stack wide aside"><div class="row between"><h2>${t("events")}</h2>${!(me && visiting()) && h`<a class="link" href="#/newevent">${t("newEvent")}</a>`}</div>
+      ${ev.length ? h`<div class="strip">${ev.map(eventCard)}</div>` : h`<p class="mute">${t("noEvents")}</p>`}</div>
+      <div class="stack wide">${tabs}
       ${list.length ? await postList(list) : empty(t(fol ? "noFollowPosts" : "noPosts"))}
-      ${rows.length === 20 && h`<a class="btn alt" href="#/community?${new URLSearchParams({ ...(p.get("tab") && { tab: p.get("tab") }), before: rows[19].created_at })}">${t("more")}</a>`}`;
+      ${rows.length === 20 && h`<a class="btn alt" href="#/community?${new URLSearchParams({ ...(p.get("tab") && { tab: p.get("tab") }), before: rows[19].created_at })}">${t("more")}</a>`}</div></div>`;
   },
   async p([id]) {
     const p = await q(db.from("posts").select(POST).eq("id", id).maybeSingle());
@@ -259,7 +259,7 @@ const S = {
     const rows = await q(x);
     return h`${cityPick()}<div class="row between"><h1>${t("requests")}</h1><a class="btn sm" href="#/newrequest">${t("newReq")}</a></div>
       <div class="chips"><a href="#/requests" ${!mine && h`aria-current="true"`}>${t("open")}</a><a href="#/requests?tab=mine" ${mine && h`aria-current="true"`}>${t("mine")}</a></div>
-      ${rows.length ? rows.map(reqCard) : empty(t("noReq"))}`;
+      ${rows.length ? h`<div class="grid">${rows.map(reqCard)}</div>` : empty(t("noReq"))}`;
   },
   async newrequest() {
     if (!me) return joinCard();
@@ -390,6 +390,7 @@ async function render(keep) {
   $("#top").innerHTML = h`${!root && h`<a class="back" href="#/${TAB[key] ?? "home"}" data-act="back" aria-label="${t("back")}">←</a>`}<a class="brand" href="#/home"><img src="icon.svg" width="36" height="36" alt=""><span><b id="brand"></b><small>${t("connect")}</small></span></a><button type="button" data-act="lang" lang="${lang ? "en" : "kn"}">${t("other")}</button>`;
   $("#nav").innerHTML = h`${NAV.map(([n, d]) => h`<a href="#/${n}" ${(TAB[key] ?? key) === n && h`aria-current="page"`}>${icon(d)}${t(n)}</a>`)}`;
   if (region) brand(region);
+  $("#main").dataset.screen = key;
   if (!keep) $("#main").innerHTML = '<div class="wait"></div><div class="wait"></div>';
   let out;
   try {
